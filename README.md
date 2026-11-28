@@ -30,7 +30,12 @@ Assembly firmware for an 8-slot carousel vending machine on a PIC16F887
 
 Clock: internal 8 MHz oscillator (Fcy = 2 MHz).
 
-The breadboard schematic is in [`docs/breadboard_schematic.pdf`](docs/breadboard_schematic.pdf).
+## Schematic
+
+![Breadboard schematic](docs/schematic.png)
+
+The breadboard wiring checklist and parts list are in [`docs/wiring_checklist.png`](docs/wiring_checklist.png).
+Both pages are also in [`docs/breadboard_schematic.pdf`](docs/breadboard_schematic.pdf).
 
 ## Repository layout
 
@@ -38,7 +43,7 @@ The breadboard schematic is in [`docs/breadboard_schematic.pdf`](docs/breadboard
 src/vending.asm          firmware source (MPASM syntax)
 hex/vending_proteus.hex  build for the Proteus KEYPAD-SMALLCALC (PROTEUS_KEYPAD = 1)
 hex/vending_membrane.hex build for a real 4x4 membrane keypad (PROTEUS_KEYPAD = 0)
-docs/                    schematic
+docs/                    schematic (PDF + PNG) and wiring checklist
 ```
 
 ## Building
