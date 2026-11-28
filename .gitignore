@@ -1,0 +1,9 @@
+*.o
+*.lst
+*.cod
+*.cof
+*.err
+*.map
+build/
+dist/
+nbproject/private/
