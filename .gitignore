@@ -8,3 +8,5 @@ build/
 dist/
 nbproject/private/
 trial*
+*.sim1
+*.zip
