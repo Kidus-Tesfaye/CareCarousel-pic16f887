@@ -53,8 +53,21 @@ so the PIC's 5 V outputs go through resistor dividers.
 Clock: 4 MHz internal oscillator (1 µs per instruction), the same as the
 course activity codes.
 
-The schematic and wiring checklist in [`docs/`](docs/) are still for the
-vending-machine version. They will be replaced with the CareCarousel wiring.
+## Schematic
+
+![Breadboard schematic](docs/schematic.png)
+
+The wiring checklist (parts list, eight build stages, each with a test) is in
+[`docs/wiring_checklist.png`](docs/wiring_checklist.png). Both pages are also
+in [`docs/breadboard_schematic.pdf`](docs/breadboard_schematic.pdf).
+The pages are drawn by the scripts in [`docs/source/`](docs/source/):
+
+```bash
+python docs/source/make_schematic.py schematic.svg
+python docs/source/make_checklist.py schematic.svg checklist.html both.html
+```
+
+then open `both.html` in Chrome and print it to PDF (A3 landscape).
 
 ## PC commands
 
@@ -82,7 +95,7 @@ PIN is `1234`.
 src/carecarousel.asm       firmware source (pic-as syntax, course template style)
 hex/carecarousel.hex       hardware build (real RFID reader)
 hex/carecarousel_sim.hex   simulation build (cards and keys from the serial port)
-docs/                      vending-machine schematic (to be replaced)
+docs/                      schematic, wiring checklist, and the scripts that draw them
 ```
 
 ## Building
