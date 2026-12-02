@@ -1,61 +1,104 @@
-# PIC16F887 Carousel Vending Machine
+# CareCarousel: PIC16F887 Medication Dispenser
 
-Assembly firmware for an 8-slot carousel vending machine on a PIC16F887
-(ELE3614 portfolio project).
+Assembly firmware for a once-a-day pill dispenser for older adults
+(ELE3614 portfolio project). An 8-compartment carousel turns one slot per
+dose. An IR sensor checks that the pills actually fell. A servo latch keeps
+the lid locked.
+
+> The earlier vending-machine version of this project is kept under the git
+> tag `archive/vending-machine` (`git checkout archive/vending-machine`).
+
+## Who does what
+
+| Person             | How they identify       | What they can do                                            |
+|--------------------|-------------------------|-------------------------------------------------------------|
+| Elderly user       | RFID card only          | Tap in the dose window to take the dose                     |
+| Carer              | RFID card + 4-digit PIN | `1` unlock the lid · `2` refill (home the carousel) · `D` done |
+| Anyone             | Big button (RB0)        | Short press: next dose time · hold about 2.5 s: HELP alert  |
+
+During a carer session, the PC sets the dose time, the pill count, the PIN
+and the cards (see [PC commands](#pc-commands)).
 
 ## Features
 
-- Homes the carousel at power-up using a home sensor (error shown if not found)
-- Coin button on RB0/INT adds 1 credit (max 9), debounced in the ISR
-- Keys 1-8 rotate the carousel to that slot and vend it (1 credit each)
-- 28BYJ-48 / ULN2003 stepper driven by a non-blocking Timer2 ISR (one half-step every 2 ms)
-- LM35 temperature on AN0, read every second and shown on a 16x2 LCD
-- USART at 9600 baud logs coins, sales, refunds and temperature to a PC
-- 10 s timeout with credit and no selection, then the credit is refunded
+- Dose window: the green LED and LCD show DOSE READY for 30 minutes from the set time
+- Stepper carousel (28BYJ-48 / ULN2003), 512 half-steps per slot, driven by a 2 ms Timer2 interrupt
+- IR pill check after each dose: the count is logged and shown (`COUNTED 3 OF 3`); if nothing passes the beam, the device raises an alert and stays locked until a carer logs in
+- A dose not taken within the window is logged as MISSED
+- Servo lid latch on RC4 (Timer1 + CCP2 pulse); opening the lid without a carer session raises a tamper alert
+- PIN lockout that gets longer after repeated wrong PINs, and survives a reset
+- Settings, slot position and cards are stored in EEPROM with a checksum
+- Write-ahead flag: a reset in the middle of a dose cannot cause a double dose
+- LM35 storage temperature on AN0 (HEAT at 30 °C, COLD at 15 °C)
+- Watchdog timer and 4.0 V brown-out reset; the reset cause is logged
+- USART log at 9600 8N1; every line ends in `*hh`, an XOR checksum
 
 ## Hardware
 
-| Pin       | Function                                      |
-|-----------|-----------------------------------------------|
-| RB0/INT   | Coin button to GND (weak pull-up)             |
-| RB1-RB4   | Keypad columns C1-C4                          |
-| RB5       | Home sensor (0 = at home)                     |
-| RD0-RD3   | Keypad rows R1-R4                             |
-| RD4-RD7   | LCD D4-D7 (4-bit mode)                        |
-| RE0 / RE1 | LCD RS / E (RW tied to GND)                   |
-| RC0-RC3   | ULN2003 IN1-IN4                               |
-| RC6 / RC7 | USART TX / RX                                 |
-| RA0/AN0   | LM35 output                                   |
-| RA1 / RA2 | Green / red LED                               |
+| Pin       | Function                          | Pin       | Function                      |
+|-----------|-----------------------------------|-----------|-------------------------------|
+| RA0/AN0   | LM35 temperature                  | RB0/INT   | Big button to GND (HELP)      |
+| RA1 / RA2 | Green (DOSE READY) / red (ALERT) LED | RB1-RB4 | Keypad columns C1-C4          |
+| RA3       | RFID MISO                         | RB5       | Home switch (0 = at home)     |
+| RA4       | IR sensor (0 = pill passing)      | RC0-RC3   | ULN2003 IN1-IN4               |
+| RA5       | Lid switch (1 = open)             | RC2       | Also CCP1 PWM (alarm hum)     |
+| RA6 / RA7 | RFID SCK / MOSI (via divider)     | RC4       | Servo signal (lid latch)      |
+| RD0-RD3   | Keypad rows R1-R4                 | RC6 / RC7 | USART TX / RX                 |
+| RD4-RD7   | LCD D4-D7 (4-bit mode)            | RE0 / RE1 | LCD RS / E                    |
+| RE2       | RFID chip select (SDA pin)        |           |                               |
 
-Clock: internal 8 MHz oscillator (Fcy = 2 MHz).
+RFID reader: RFID-RC522 (MFRC522), bit-banged SPI. The module runs on 3.3 V,
+so the PIC's 5 V outputs go through resistor dividers.
 
-## Schematic
+Clock: 4 MHz internal oscillator (1 µs per instruction), the same as the
+course activity codes.
 
-![Breadboard schematic](docs/schematic.png)
+The schematic and wiring checklist in [`docs/`](docs/) are still for the
+vending-machine version. They will be replaced with the CareCarousel wiring.
 
-The breadboard wiring checklist and parts list are in [`docs/wiring_checklist.png`](docs/wiring_checklist.png).
-Both pages are also in [`docs/breadboard_schematic.pdf`](docs/breadboard_schematic.pdf).
+## PC commands
+
+Each command is one line ending in Enter (CR).
+
+| Command        | When            | Meaning                                    |
+|----------------|-----------------|--------------------------------------------|
+| `T,hhmmss,d`   | always          | Set the clock; `d` = 1 (Mon) to 7 (Sun)    |
+| `S`            | always          | Status line                                |
+| `F`            | always          | Fast demo clock on/off (1 s = 1 min)       |
+| `D,hhmm`       | carer session   | Dose time                                  |
+| `N,n`          | carer session   | Pills per dose (1-9)                       |
+| `P,nnnn`       | carer session   | New PIN                                    |
+| `LU` / `LC`    | carer session   | The next card tapped is a user / carer card |
+| `X`            | carer session   | Remove every card                          |
+| `K,U` / `K,C`  | simulation only | Tap the user / carer card                  |
+| `Y,k`          | simulation only | Press keypad key `k`                       |
+
+The first card tapped on a new device becomes the carer card. The default
+PIN is `1234`.
 
 ## Repository layout
 
 ```
-src/vending.asm          firmware source (MPASM syntax)
-hex/vending_proteus.hex  build for the Proteus KEYPAD-SMALLCALC (PROTEUS_KEYPAD = 1)
-hex/vending_membrane.hex build for a real 4x4 membrane keypad (PROTEUS_KEYPAD = 0)
-docs/                    schematic (PDF + PNG) and wiring checklist
+src/carecarousel.asm       firmware source (pic-as syntax, course template style)
+hex/carecarousel.hex       hardware build (real RFID reader)
+hex/carecarousel_sim.hex   simulation build (cards and keys from the serial port)
+docs/                      vending-machine schematic (to be replaced)
 ```
 
 ## Building
 
-Assemble with MPASM (MPLAB X 5.35 or older) or `gpasm`.
-
-The `PROTEUS_KEYPAD` define selects the keypad layout:
-
-- `1` (default): Proteus KEYPAD-SMALLCALC (`7 8 9 /` on the top row)
-- `0`: 4x4 membrane keypad (`1 2 3 A` on the top row)
+Assemble with pic-as (XC8 v2.32 or later; tested with v4.00):
 
 ```bash
-gpasm -p16f887 src/vending.asm -o hex/vending_proteus.hex
-gpasm -p16f887 -DPROTEUS_KEYPAD=0 src/vending.asm -o hex/vending_membrane.hex
+pic-as -mcpu=16F887 -xassembler-with-cpp src/carecarousel.asm -o hex/carecarousel.hex
+pic-as -mcpu=16F887 -xassembler-with-cpp -DSIM_CARDS=1 src/carecarousel.asm -o hex/carecarousel_sim.hex
 ```
+
+If pic-as cannot find the device, add
+`-mdfp="<MPLAB X>/packs/Microchip/PIC16Fxxx_DFP/<version>/xc8"`.
+
+**Never flash `carecarousel_sim.hex` to the real device.** In that build,
+anyone with a serial cable can "tap" the carer card, so it is a back door.
+
+The program uses all four program-memory pages. The comment block above the
+`CALLP0` macro in the source explains the paging rule.
