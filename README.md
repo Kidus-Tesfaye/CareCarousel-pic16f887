@@ -92,10 +92,14 @@ PIN is `1234`.
 ## Repository layout
 
 ```
+HANDOFF.md                 full project handoff for the team: status, design, tests, next steps
 src/carecarousel.asm       firmware source (pic-as syntax, course template style)
 hex/carecarousel.hex       hardware build (real RFID reader)
 hex/carecarousel_sim.hex   simulation build (cards and keys from the serial port)
 docs/                      schematic, wiring checklist, and the scripts that draw them
+sim/care_carousel.sim1     SimulIDE 1.1.0-SR2 circuit (runs carecarousel_sim.hex)
+sim/make_sim1.py           the script that writes that circuit
+tools/                     page and stack checkers, MPLAB simulator test script and its expected log
 ```
 
 ## Building
@@ -115,3 +119,28 @@ anyone with a serial cable can "tap" the carer card, so it is a back door.
 
 The program uses all four program-memory pages. The comment block above the
 `CALLP0` macro in the source explains the paging rule.
+
+## Simulation (SimulIDE)
+
+Open [`sim/care_carousel.sim1`](sim/care_carousel.sim1) in SimulIDE 1.1.0-SR2
+and press the power button. The circuit loads `../hex/carecarousel_sim.hex`
+and reloads it each time the simulation starts, so a rebuilt hex is picked up
+without editing the circuit.
+
+SimulIDE has no RFID reader, so the simulation build takes card taps and key
+presses from the serial terminal (J3): open it, turn on its CR button, and
+type the commands in the table above (`K,C`, `K,U`, `Y,1` ...). In the circuit:
+
+| Part on the board            | In the simulation                                     |
+|------------------------------|-------------------------------------------------------|
+| U5 RFID reader               | none: `K,U` / `K,C` from the terminal                 |
+| U2 LM35                      | dial voltage source, 0–0.5 V (0.25 V = 25 °C)         |
+| U4 IR module                 | push button `U4 IR`: each press is one pill           |
+| SW4 lid switch               | toggle switch, starts closed (lid shut)               |
+| SW3 home switch, SW2 HELP    | push buttons (hold HELP for 2.5 s)                    |
+| PORTB pull-ups               | 10 kΩ resistors, top right (the board uses the PIC's own) |
+| ULN2003 board                | ULN2803 (the same Darlington driver, 8 channels)      |
+
+The watchdog is off in the simulation (`Wdt_enabled="false"`); the hardware
+build has it on. To rebuild the circuit after changing it in the script:
+`python sim/make_sim1.py sim/care_carousel.sim1`.

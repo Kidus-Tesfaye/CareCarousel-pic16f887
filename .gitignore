@@ -8,6 +8,6 @@ build/
 dist/
 nbproject/private/
 trial*
-*.sim1
+!sim/care_carousel.sim1
 *.zip
 *.rar

@@ -1928,26 +1928,25 @@ LCD_DOSETIME:               ; "08:00"
     GOTO    LCD_2DIG
 
 ; =========================================================================
-; Read one character of text from program memory (EECON1, EEPGD = 1)
+; Read one character of text from program memory
 ; =========================================================================
-FLASH_RD:                   ; W = word at STRH:STRL, then the pointer moves on
-    BANKSEL EEADR           ; bank 2
-    MOVF    STRL,W
-    MOVWF   EEADR
-    MOVF    STRH,W
-    MOVWF   EEADRH
-    BANKSEL EECON1          ; bank 3
-    BSF     EEPGD           ; program memory
-    BSF     RD
-    NOP                     ; the two instructions after RD are ignored
-    NOP
-    BANKSEL EEDATA          ; bank 2
-    MOVF    EEDATA,W
-    BANKSEL PORTA           ; bank 0
+; Each character is a RETLW instruction, so reading one means jumping to
+; it: FR_JUMP loads the 13-bit address STRH:STRL into PCLATH and PCL, and
+; the RETLW there returns straight to FLASH_RD with the character in W.
+; The jump leaves PCLATH pointing at the text page, so FLASH_RD clears it
+; (this routine is in page 0) before the caller's next CALL or GOTO.
+FLASH_RD:                   ; W = character at STRH:STRL, then the pointer moves on
+    CALL    FR_JUMP
+    CLRF    PCLATH          ; back to page 0 (W is kept)
     INCF    STRL,F
     BTFSC   ZERO
     INCF    STRH,F
     RETURN
+FR_JUMP:
+    MOVF    STRH,W
+    MOVWF   PCLATH          ; PCLATH = high bits of the address
+    MOVF    STRL,W
+    MOVWF   PCL             ; jump: the RETLW there returns to FLASH_RD
 
 ; =========================================================================
 ; Data EEPROM
@@ -3106,101 +3105,1049 @@ XP1_5:
     RETURN
 
 ; =========================================================================
-; Text in program memory, one character per word, read by FLASH_RD.
-; LCD lines are at most 16 characters.
+; Text in program memory, one RETLW per character, read by FLASH_RD.
+; Each string ends in RETLW 0. LCD lines are at most 16 characters.
+; (RETLW tables work on every PIC14 and in every simulator; reading
+; program memory through EECON1 does not work in SimulIDE.)
 ; =========================================================================
     ORG     0x1000
-S_TITLE:        DB  "CARECAROUSEL",0
-S_START:        DB  "STARTING...",0
-S_SETCLK:       DB  "SET THE CLOCK",0
-S_FROMPC:       DB  "FROM THE PC",0
-S_REFILL:       DB  "REFILL NEEDED",0
-S_CARERINF:     DB  "CARER INFORMED",0
-S_NEXTDOSE:     DB  "NEXT DOSE ",0
-S_NOW:          DB  "NOW ",0
-S_TEQ:          DB  "  T ",0
-S_TAPCARD:      DB  "TAP YOUR CARD",0
-S_FORPILLS:     DB  "FOR YOUR PILLS",0
-S_MISSED:       DB  "DOSE MISSED",0
-S_CLOSELID:     DB  "CLOSE THE LID",0
-S_BLANK:        DB  0
-S_DISPENSING:   DB  "DISPENSING...",0
-S_PLEASEWAIT:   DB  "PLEASE WAIT",0
-S_TAKEPILLS:    DB  "TAKE YOUR PILLS",0
-S_COUNTED:      DB  "COUNTED ",0
-S_OF:           DB  " OF ",0
-S_SEECARER:     DB  "SEE YOUR CARER",0
-S_DOSEPROB:     DB  "DOSE PROBLEM",0
-S_SETUP1:       DB  "SETUP: TAP THE",0
-S_SETUP2:       DB  "CARER CARD",0
-S_LOCKEDOUT:    DB  "PIN LOCKED",0
-S_TRYLATER:     DB  "TRY AGAIN LATER",0
-S_ENTERPIN:     DB  "ENTER PIN  #=OK",0
-S_WRONGPIN:     DB  "WRONG PIN",0
-S_TAPNEW:       DB  "TAP THE NEW CARD",0
-S_MENU1:        DB  "1 OPEN LID",0
-S_MENU2:        DB  "2 REFILL  D EXIT",0
-S_LIDUNLOCKED:  DB  "LID UNLOCKED",0
-S_THEN2:        DB  "THEN PRESS 2",0
-S_HOMING:       DB  "HOMING...",0
-S_REFILLED:     DB  "REFILL DONE",0
-S_NEXTSLOT1:    DB  "NEXT: SLOT 1",0
-S_HOMEERR:      DB  "HOME NOT FOUND",0
-S_CHECKSENS:    DB  "CHECK SENSOR",0
-S_HELPSENT:     DB  "HELP SENT",0
-S_TODAY:        DB  "TODAY",0
-S_TOMORROW:     DB  "TOMORROW",0
-S_TAMPERA:      DB  "TAMPER ALARM",0
-S_LIDFORCED:    DB  "LID FORCED OPEN",0
-S_UNKCARD:      DB  "UNKNOWN CARD",0
-S_NOTYET:       DB  "NOT YET",0
-S_TAKEN1:       DB  "DOSE ALREADY",0
-S_TAKEN2:       DB  "TAKEN TODAY",0
-S_CARDSAVED:    DB  "CARER CARD SAVED",0
-S_PINDEF:       DB  "PIN IS 1234",0
-S_KEYMAP:       DB  "123A456B789C*0#D",0
-S_DAYS:         DB  "MONTUEWEDTHUFRISATSUN",0
+S_TITLE:                ; "CARECAROUSEL"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'L'
+    RETLW   0
+S_START:                ; "STARTING..."
+    RETLW   'S'
+    RETLW   'T'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'T'
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   'G'
+    RETLW   '.'
+    RETLW   '.'
+    RETLW   '.'
+    RETLW   0
+S_SETCLK:               ; "SET THE CLOCK"
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'T'
+    RETLW   ' '
+    RETLW   'T'
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'C'
+    RETLW   'L'
+    RETLW   'O'
+    RETLW   'C'
+    RETLW   'K'
+    RETLW   0
+S_FROMPC:               ; "FROM THE PC"
+    RETLW   'F'
+    RETLW   'R'
+    RETLW   'O'
+    RETLW   'M'
+    RETLW   ' '
+    RETLW   'T'
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'P'
+    RETLW   'C'
+    RETLW   0
+S_REFILL:               ; "REFILL NEEDED"
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'F'
+    RETLW   'I'
+    RETLW   'L'
+    RETLW   'L'
+    RETLW   ' '
+    RETLW   'N'
+    RETLW   'E'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_CARERINF:             ; "CARER INFORMED"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   'F'
+    RETLW   'O'
+    RETLW   'R'
+    RETLW   'M'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_NEXTDOSE:             ; "NEXT DOSE "
+    RETLW   'N'
+    RETLW   'E'
+    RETLW   'X'
+    RETLW   'T'
+    RETLW   ' '
+    RETLW   'D'
+    RETLW   'O'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   0
+S_NOW:                  ; "NOW "
+    RETLW   'N'
+    RETLW   'O'
+    RETLW   'W'
+    RETLW   ' '
+    RETLW   0
+S_TEQ:                  ; "  T "
+    RETLW   ' '
+    RETLW   ' '
+    RETLW   'T'
+    RETLW   ' '
+    RETLW   0
+S_TAPCARD:              ; "TAP YOUR CARD"
+    RETLW   'T'
+    RETLW   'A'
+    RETLW   'P'
+    RETLW   ' '
+    RETLW   'Y'
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'D'
+    RETLW   0
+S_FORPILLS:             ; "FOR YOUR PILLS"
+    RETLW   'F'
+    RETLW   'O'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'Y'
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'P'
+    RETLW   'I'
+    RETLW   'L'
+    RETLW   'L'
+    RETLW   'S'
+    RETLW   0
+S_MISSED:               ; "DOSE MISSED"
+    RETLW   'D'
+    RETLW   'O'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'M'
+    RETLW   'I'
+    RETLW   'S'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_CLOSELID:             ; "CLOSE THE LID"
+    RETLW   'C'
+    RETLW   'L'
+    RETLW   'O'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'T'
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'L'
+    RETLW   'I'
+    RETLW   'D'
+    RETLW   0
+S_BLANK:                ; ""
+    RETLW   0
+S_DISPENSING:           ; "DISPENSING..."
+    RETLW   'D'
+    RETLW   'I'
+    RETLW   'S'
+    RETLW   'P'
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   'S'
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   'G'
+    RETLW   '.'
+    RETLW   '.'
+    RETLW   '.'
+    RETLW   0
+S_PLEASEWAIT:           ; "PLEASE WAIT"
+    RETLW   'P'
+    RETLW   'L'
+    RETLW   'E'
+    RETLW   'A'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'W'
+    RETLW   'A'
+    RETLW   'I'
+    RETLW   'T'
+    RETLW   0
+S_TAKEPILLS:            ; "TAKE YOUR PILLS"
+    RETLW   'T'
+    RETLW   'A'
+    RETLW   'K'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'Y'
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'P'
+    RETLW   'I'
+    RETLW   'L'
+    RETLW   'L'
+    RETLW   'S'
+    RETLW   0
+S_COUNTED:              ; "COUNTED "
+    RETLW   'C'
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'N'
+    RETLW   'T'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   ' '
+    RETLW   0
+S_OF:                   ; " OF "
+    RETLW   ' '
+    RETLW   'O'
+    RETLW   'F'
+    RETLW   ' '
+    RETLW   0
+S_SEECARER:             ; "SEE YOUR CARER"
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'Y'
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   0
+S_DOSEPROB:             ; "DOSE PROBLEM"
+    RETLW   'D'
+    RETLW   'O'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'P'
+    RETLW   'R'
+    RETLW   'O'
+    RETLW   'B'
+    RETLW   'L'
+    RETLW   'E'
+    RETLW   'M'
+    RETLW   0
+S_SETUP1:               ; "SETUP: TAP THE"
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'T'
+    RETLW   'U'
+    RETLW   'P'
+    RETLW   ':'
+    RETLW   ' '
+    RETLW   'T'
+    RETLW   'A'
+    RETLW   'P'
+    RETLW   ' '
+    RETLW   'T'
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   0
+S_SETUP2:               ; "CARER CARD"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'D'
+    RETLW   0
+S_LOCKEDOUT:            ; "PIN LOCKED"
+    RETLW   'P'
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   ' '
+    RETLW   'L'
+    RETLW   'O'
+    RETLW   'C'
+    RETLW   'K'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_TRYLATER:             ; "TRY AGAIN LATER"
+    RETLW   'T'
+    RETLW   'R'
+    RETLW   'Y'
+    RETLW   ' '
+    RETLW   'A'
+    RETLW   'G'
+    RETLW   'A'
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   ' '
+    RETLW   'L'
+    RETLW   'A'
+    RETLW   'T'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   0
+S_ENTERPIN:             ; "ENTER PIN  #=OK"
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   'T'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'P'
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   ' '
+    RETLW   ' '
+    RETLW   '#'
+    RETLW   '='
+    RETLW   'O'
+    RETLW   'K'
+    RETLW   0
+S_WRONGPIN:             ; "WRONG PIN"
+    RETLW   'W'
+    RETLW   'R'
+    RETLW   'O'
+    RETLW   'N'
+    RETLW   'G'
+    RETLW   ' '
+    RETLW   'P'
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   0
+S_TAPNEW:               ; "TAP THE NEW CARD"
+    RETLW   'T'
+    RETLW   'A'
+    RETLW   'P'
+    RETLW   ' '
+    RETLW   'T'
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'N'
+    RETLW   'E'
+    RETLW   'W'
+    RETLW   ' '
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'D'
+    RETLW   0
+S_MENU1:                ; "1 OPEN LID"
+    RETLW   '1'
+    RETLW   ' '
+    RETLW   'O'
+    RETLW   'P'
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   ' '
+    RETLW   'L'
+    RETLW   'I'
+    RETLW   'D'
+    RETLW   0
+S_MENU2:                ; "2 REFILL  D EXIT"
+    RETLW   '2'
+    RETLW   ' '
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'F'
+    RETLW   'I'
+    RETLW   'L'
+    RETLW   'L'
+    RETLW   ' '
+    RETLW   ' '
+    RETLW   'D'
+    RETLW   ' '
+    RETLW   'E'
+    RETLW   'X'
+    RETLW   'I'
+    RETLW   'T'
+    RETLW   0
+S_LIDUNLOCKED:          ; "LID UNLOCKED"
+    RETLW   'L'
+    RETLW   'I'
+    RETLW   'D'
+    RETLW   ' '
+    RETLW   'U'
+    RETLW   'N'
+    RETLW   'L'
+    RETLW   'O'
+    RETLW   'C'
+    RETLW   'K'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_THEN2:                ; "THEN PRESS 2"
+    RETLW   'T'
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   ' '
+    RETLW   'P'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'S'
+    RETLW   'S'
+    RETLW   ' '
+    RETLW   '2'
+    RETLW   0
+S_HOMING:               ; "HOMING..."
+    RETLW   'H'
+    RETLW   'O'
+    RETLW   'M'
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   'G'
+    RETLW   '.'
+    RETLW   '.'
+    RETLW   '.'
+    RETLW   0
+S_REFILLED:             ; "REFILL DONE"
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'F'
+    RETLW   'I'
+    RETLW   'L'
+    RETLW   'L'
+    RETLW   ' '
+    RETLW   'D'
+    RETLW   'O'
+    RETLW   'N'
+    RETLW   'E'
+    RETLW   0
+S_NEXTSLOT1:            ; "NEXT: SLOT 1"
+    RETLW   'N'
+    RETLW   'E'
+    RETLW   'X'
+    RETLW   'T'
+    RETLW   ':'
+    RETLW   ' '
+    RETLW   'S'
+    RETLW   'L'
+    RETLW   'O'
+    RETLW   'T'
+    RETLW   ' '
+    RETLW   '1'
+    RETLW   0
+S_HOMEERR:              ; "HOME NOT FOUND"
+    RETLW   'H'
+    RETLW   'O'
+    RETLW   'M'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'N'
+    RETLW   'O'
+    RETLW   'T'
+    RETLW   ' '
+    RETLW   'F'
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'N'
+    RETLW   'D'
+    RETLW   0
+S_CHECKSENS:            ; "CHECK SENSOR"
+    RETLW   'C'
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   'C'
+    RETLW   'K'
+    RETLW   ' '
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   'S'
+    RETLW   'O'
+    RETLW   'R'
+    RETLW   0
+S_HELPSENT:             ; "HELP SENT"
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   'L'
+    RETLW   'P'
+    RETLW   ' '
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   'T'
+    RETLW   0
+S_TODAY:                ; "TODAY"
+    RETLW   'T'
+    RETLW   'O'
+    RETLW   'D'
+    RETLW   'A'
+    RETLW   'Y'
+    RETLW   0
+S_TOMORROW:             ; "TOMORROW"
+    RETLW   'T'
+    RETLW   'O'
+    RETLW   'M'
+    RETLW   'O'
+    RETLW   'R'
+    RETLW   'R'
+    RETLW   'O'
+    RETLW   'W'
+    RETLW   0
+S_TAMPERA:              ; "TAMPER ALARM"
+    RETLW   'T'
+    RETLW   'A'
+    RETLW   'M'
+    RETLW   'P'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'A'
+    RETLW   'L'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'M'
+    RETLW   0
+S_LIDFORCED:            ; "LID FORCED OPEN"
+    RETLW   'L'
+    RETLW   'I'
+    RETLW   'D'
+    RETLW   ' '
+    RETLW   'F'
+    RETLW   'O'
+    RETLW   'R'
+    RETLW   'C'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   ' '
+    RETLW   'O'
+    RETLW   'P'
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   0
+S_UNKCARD:              ; "UNKNOWN CARD"
+    RETLW   'U'
+    RETLW   'N'
+    RETLW   'K'
+    RETLW   'N'
+    RETLW   'O'
+    RETLW   'W'
+    RETLW   'N'
+    RETLW   ' '
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'D'
+    RETLW   0
+S_NOTYET:               ; "NOT YET"
+    RETLW   'N'
+    RETLW   'O'
+    RETLW   'T'
+    RETLW   ' '
+    RETLW   'Y'
+    RETLW   'E'
+    RETLW   'T'
+    RETLW   0
+S_TAKEN1:               ; "DOSE ALREADY"
+    RETLW   'D'
+    RETLW   'O'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   ' '
+    RETLW   'A'
+    RETLW   'L'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'A'
+    RETLW   'D'
+    RETLW   'Y'
+    RETLW   0
+S_TAKEN2:               ; "TAKEN TODAY"
+    RETLW   'T'
+    RETLW   'A'
+    RETLW   'K'
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   ' '
+    RETLW   'T'
+    RETLW   'O'
+    RETLW   'D'
+    RETLW   'A'
+    RETLW   'Y'
+    RETLW   0
+S_CARDSAVED:            ; "CARER CARD SAVED"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   ' '
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'D'
+    RETLW   ' '
+    RETLW   'S'
+    RETLW   'A'
+    RETLW   'V'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_PINDEF:               ; "PIN IS 1234"
+    RETLW   'P'
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   ' '
+    RETLW   'I'
+    RETLW   'S'
+    RETLW   ' '
+    RETLW   '1'
+    RETLW   '2'
+    RETLW   '3'
+    RETLW   '4'
+    RETLW   0
+S_KEYMAP:               ; "123A456B789C*0#D"
+    RETLW   '1'
+    RETLW   '2'
+    RETLW   '3'
+    RETLW   'A'
+    RETLW   '4'
+    RETLW   '5'
+    RETLW   '6'
+    RETLW   'B'
+    RETLW   '7'
+    RETLW   '8'
+    RETLW   '9'
+    RETLW   'C'
+    RETLW   '*'
+    RETLW   '0'
+    RETLW   '#'
+    RETLW   'D'
+    RETLW   0
+S_DAYS:                 ; "MONTUEWEDTHUFRISATSUN"
+    RETLW   'M'
+    RETLW   'O'
+    RETLW   'N'
+    RETLW   'T'
+    RETLW   'U'
+    RETLW   'E'
+    RETLW   'W'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   'T'
+    RETLW   'H'
+    RETLW   'U'
+    RETLW   'F'
+    RETLW   'R'
+    RETLW   'I'
+    RETLW   'S'
+    RETLW   'A'
+    RETLW   'T'
+    RETLW   'S'
+    RETLW   'U'
+    RETLW   'N'
+    RETLW   0
 
 ; log line keywords (the PC side)
-S_FAULTRST:     DB  "FAULT,RESET",0
-S_TEMPEQ:       DB  "TEMP,",0
-S_DUEL:         DB  "DUE",0
-S_MISSEDL:      DB  "MISSED",0
-S_FAULTEMPTY:   DB  "FAULT,EMPTY",0
-S_DISPL:        DB  "DISP",0
-S_PINFAIL:      DB  "PINFAIL",0
-S_LOCKOUTL:     DB  "LOCKOUT",0
-S_CARERIN:      DB  "CARER,IN",0
-S_REFILLOK:     DB  "REFILL,OK",0
-S_HOMEFAIL:     DB  "FAULT,HOME",0
-S_CAREROUT:     DB  "CARER,OUT",0
-S_HELPL:        DB  "HELP",0
-S_LIDCLOSED:    DB  "LID,CLOSED",0
-S_LIDOPENL:     DB  "LID,OPEN",0
-S_TAMPER:       DB  "TAMPER",0
-S_LIDLOCKED:    DB  "LID,LOCKED",0
-S_LIDUNLOCKL:   DB  "LID,UNLOCKED",0
-S_CARDUNK:      DB  "CARD,UNKNOWN",0
-S_EARLY:        DB  "EARLY",0
-S_CARDCARER:    DB  "CARD,CARER,SAVED",0
-S_CARDSAVEDL:   DB  "CARD,SAVED,",0
-S_CARDFULL:     DB  "CARD,FULL",0
-S_ERR:          DB  "ERR",0
-S_DENIED:       DB  "DENIED",0
-S_OK:           DB  "OK",0
-S_TIMEL:        DB  "TIME",0
-S_STATUSL:      DB  "STATUS",0
-S_FASTL:        DB  "FAST,",0
-S_RESETL:       DB  "RESET,",0
-S_RMCLR:        DB  "MCLR",0
-S_RPOR:         DB  "POWER",0
-S_RBOR:         DB  "BROWNOUT",0
-S_RWDT:         DB  "WATCHDOG",0
-S_READY:        DB  "READY",0
-S_EEDEF:        DB  "EEPROM,DEFAULTS",0
-S_HEAT:         DB  "HEAT,",0
-S_COLD:         DB  "COLD,",0
-S_RFIDL:        DB  "RFID,",0
+S_FAULTRST:             ; "FAULT,RESET"
+    RETLW   'F'
+    RETLW   'A'
+    RETLW   'U'
+    RETLW   'L'
+    RETLW   'T'
+    RETLW   ','
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'T'
+    RETLW   0
+S_TEMPEQ:               ; "TEMP,"
+    RETLW   'T'
+    RETLW   'E'
+    RETLW   'M'
+    RETLW   'P'
+    RETLW   ','
+    RETLW   0
+S_DUEL:                 ; "DUE"
+    RETLW   'D'
+    RETLW   'U'
+    RETLW   'E'
+    RETLW   0
+S_MISSEDL:              ; "MISSED"
+    RETLW   'M'
+    RETLW   'I'
+    RETLW   'S'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_FAULTEMPTY:           ; "FAULT,EMPTY"
+    RETLW   'F'
+    RETLW   'A'
+    RETLW   'U'
+    RETLW   'L'
+    RETLW   'T'
+    RETLW   ','
+    RETLW   'E'
+    RETLW   'M'
+    RETLW   'P'
+    RETLW   'T'
+    RETLW   'Y'
+    RETLW   0
+S_DISPL:                ; "DISP"
+    RETLW   'D'
+    RETLW   'I'
+    RETLW   'S'
+    RETLW   'P'
+    RETLW   0
+S_PINFAIL:              ; "PINFAIL"
+    RETLW   'P'
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   'F'
+    RETLW   'A'
+    RETLW   'I'
+    RETLW   'L'
+    RETLW   0
+S_LOCKOUTL:             ; "LOCKOUT"
+    RETLW   'L'
+    RETLW   'O'
+    RETLW   'C'
+    RETLW   'K'
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'T'
+    RETLW   0
+S_CARERIN:              ; "CARER,IN"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   ','
+    RETLW   'I'
+    RETLW   'N'
+    RETLW   0
+S_REFILLOK:             ; "REFILL,OK"
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'F'
+    RETLW   'I'
+    RETLW   'L'
+    RETLW   'L'
+    RETLW   ','
+    RETLW   'O'
+    RETLW   'K'
+    RETLW   0
+S_HOMEFAIL:             ; "FAULT,HOME"
+    RETLW   'F'
+    RETLW   'A'
+    RETLW   'U'
+    RETLW   'L'
+    RETLW   'T'
+    RETLW   ','
+    RETLW   'H'
+    RETLW   'O'
+    RETLW   'M'
+    RETLW   'E'
+    RETLW   0
+S_CAREROUT:             ; "CARER,OUT"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   ','
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'T'
+    RETLW   0
+S_HELPL:                ; "HELP"
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   'L'
+    RETLW   'P'
+    RETLW   0
+S_LIDCLOSED:            ; "LID,CLOSED"
+    RETLW   'L'
+    RETLW   'I'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   'C'
+    RETLW   'L'
+    RETLW   'O'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_LIDOPENL:             ; "LID,OPEN"
+    RETLW   'L'
+    RETLW   'I'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   'O'
+    RETLW   'P'
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   0
+S_TAMPER:               ; "TAMPER"
+    RETLW   'T'
+    RETLW   'A'
+    RETLW   'M'
+    RETLW   'P'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   0
+S_LIDLOCKED:            ; "LID,LOCKED"
+    RETLW   'L'
+    RETLW   'I'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   'L'
+    RETLW   'O'
+    RETLW   'C'
+    RETLW   'K'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_LIDUNLOCKL:           ; "LID,UNLOCKED"
+    RETLW   'L'
+    RETLW   'I'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   'U'
+    RETLW   'N'
+    RETLW   'L'
+    RETLW   'O'
+    RETLW   'C'
+    RETLW   'K'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_CARDUNK:              ; "CARD,UNKNOWN"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   'U'
+    RETLW   'N'
+    RETLW   'K'
+    RETLW   'N'
+    RETLW   'O'
+    RETLW   'W'
+    RETLW   'N'
+    RETLW   0
+S_EARLY:                ; "EARLY"
+    RETLW   'E'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'L'
+    RETLW   'Y'
+    RETLW   0
+S_CARDCARER:            ; "CARD,CARER,SAVED"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   ','
+    RETLW   'S'
+    RETLW   'A'
+    RETLW   'V'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_CARDSAVEDL:           ; "CARD,SAVED,"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   'S'
+    RETLW   'A'
+    RETLW   'V'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   0
+S_CARDFULL:             ; "CARD,FULL"
+    RETLW   'C'
+    RETLW   'A'
+    RETLW   'R'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   'F'
+    RETLW   'U'
+    RETLW   'L'
+    RETLW   'L'
+    RETLW   0
+S_ERR:                  ; "ERR"
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   'R'
+    RETLW   0
+S_DENIED:               ; "DENIED"
+    RETLW   'D'
+    RETLW   'E'
+    RETLW   'N'
+    RETLW   'I'
+    RETLW   'E'
+    RETLW   'D'
+    RETLW   0
+S_OK:                   ; "OK"
+    RETLW   'O'
+    RETLW   'K'
+    RETLW   0
+S_TIMEL:                ; "TIME"
+    RETLW   'T'
+    RETLW   'I'
+    RETLW   'M'
+    RETLW   'E'
+    RETLW   0
+S_STATUSL:              ; "STATUS"
+    RETLW   'S'
+    RETLW   'T'
+    RETLW   'A'
+    RETLW   'T'
+    RETLW   'U'
+    RETLW   'S'
+    RETLW   0
+S_FASTL:                ; "FAST,"
+    RETLW   'F'
+    RETLW   'A'
+    RETLW   'S'
+    RETLW   'T'
+    RETLW   ','
+    RETLW   0
+S_RESETL:               ; "RESET,"
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'S'
+    RETLW   'E'
+    RETLW   'T'
+    RETLW   ','
+    RETLW   0
+S_RMCLR:                ; "MCLR"
+    RETLW   'M'
+    RETLW   'C'
+    RETLW   'L'
+    RETLW   'R'
+    RETLW   0
+S_RPOR:                 ; "POWER"
+    RETLW   'P'
+    RETLW   'O'
+    RETLW   'W'
+    RETLW   'E'
+    RETLW   'R'
+    RETLW   0
+S_RBOR:                 ; "BROWNOUT"
+    RETLW   'B'
+    RETLW   'R'
+    RETLW   'O'
+    RETLW   'W'
+    RETLW   'N'
+    RETLW   'O'
+    RETLW   'U'
+    RETLW   'T'
+    RETLW   0
+S_RWDT:                 ; "WATCHDOG"
+    RETLW   'W'
+    RETLW   'A'
+    RETLW   'T'
+    RETLW   'C'
+    RETLW   'H'
+    RETLW   'D'
+    RETLW   'O'
+    RETLW   'G'
+    RETLW   0
+S_READY:                ; "READY"
+    RETLW   'R'
+    RETLW   'E'
+    RETLW   'A'
+    RETLW   'D'
+    RETLW   'Y'
+    RETLW   0
+S_EEDEF:                ; "EEPROM,DEFAULTS"
+    RETLW   'E'
+    RETLW   'E'
+    RETLW   'P'
+    RETLW   'R'
+    RETLW   'O'
+    RETLW   'M'
+    RETLW   ','
+    RETLW   'D'
+    RETLW   'E'
+    RETLW   'F'
+    RETLW   'A'
+    RETLW   'U'
+    RETLW   'L'
+    RETLW   'T'
+    RETLW   'S'
+    RETLW   0
+S_HEAT:                 ; "HEAT,"
+    RETLW   'H'
+    RETLW   'E'
+    RETLW   'A'
+    RETLW   'T'
+    RETLW   ','
+    RETLW   0
+S_COLD:                 ; "COLD,"
+    RETLW   'C'
+    RETLW   'O'
+    RETLW   'L'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   0
+S_RFIDL:                ; "RFID,"
+    RETLW   'R'
+    RETLW   'F'
+    RETLW   'I'
+    RETLW   'D'
+    RETLW   ','
+    RETLW   0
 
 #if SIM_CARDS == 0
 ; =========================================================================
