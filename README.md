@@ -1,9 +1,18 @@
 # CareCarousel: PIC16F887 Medication Dispenser
 
-Assembly firmware for a once-a-day pill dispenser for older adults
-(ELE3614 portfolio project). An 8-compartment carousel turns one slot per
-dose. An IR sensor checks that the pills actually fell. A servo latch keeps
-the lid locked.
+Firmware for a once-a-day pill dispenser for older adults (ELE3614
+portfolio project). An 8-compartment carousel turns one slot per dose. An
+IR sensor checks that the pills actually fell. A servo latch keeps the lid
+locked.
+
+The firmware exists in two versions that behave the same (same pins,
+register settings, LCD text and serial log), checked with the same
+simulator test:
+
+- **C** in [`src/c/`](src/c/), for the MPLAB XC8 compiler: 13 small files,
+  one per part of the system. Easier to read and explain.
+- **Assembly** in [`src/carecarousel.asm`](src/carecarousel.asm), for
+  pic-as, in the style of the course activity codes.
 
 > The earlier vending-machine version of this project is kept under the git
 > tag `archive/vending-machine` (`git checkout archive/vending-machine`).
@@ -92,40 +101,62 @@ PIN is `1234`.
 ## Repository layout
 
 ```
-HANDOFF.md                 full project handoff for the team: status, design, tests, next steps
-src/carecarousel.asm       firmware source (pic-as syntax, course template style)
-hex/carecarousel.hex       hardware build (real RFID reader)
-hex/carecarousel_sim.hex   simulation build (cards and keys from the serial port)
-docs/                      schematic, wiring checklist, and the scripts that draw them
-sim/care_carousel.sim1     SimulIDE 1.1.0-SR2 circuit (runs carecarousel_sim.hex)
-sim/make_sim1.py           the script that writes that circuit
-tools/                     page and stack checkers, MPLAB simulator test script and its expected log
+HANDOFF.md                   full project handoff for the team: status, design, tests, next steps
+src/c/                       C version (XC8): carecarousel.h + one .c file per part
+src/carecarousel.asm         assembly version (pic-as, course template style)
+hex/carecarousel_c.hex       C version, real board (real RFID reader)
+hex/carecarousel_c_sim.hex   C version, simulation build (cards and keys from the serial port)
+hex/carecarousel.hex         assembly version, real board
+hex/carecarousel_sim.hex     assembly version, simulation build
+docs/                        schematic, wiring checklist, and the scripts that draw them
+sim/care_carousel_c.sim1     SimulIDE 1.1.0-SR2 circuit running the C simulation build
+sim/care_carousel.sim1       the same circuit running the assembly simulation build
+sim/make_sim1.py             the script that writes those circuits
+tools/build.py               builds all four hex files and runs the checks
+tools/                       also: page and stack checkers, the MPLAB simulator test and its expected log
 ```
 
 ## Building
 
-Assemble with pic-as (XC8 v2.32 or later; tested with v4.00):
+Install MPLAB X and the MPLAB XC8 compiler (v2.32 or later; tested with
+v4.00 and MPLAB X v6.35), then from the repo folder:
 
 ```bash
-pic-as -mcpu=16F887 -xassembler-with-cpp src/carecarousel.asm -o hex/carecarousel.hex
-pic-as -mcpu=16F887 -xassembler-with-cpp -DSIM_CARDS=1 src/carecarousel.asm -o hex/carecarousel_sim.hex
+python tools/build.py
 ```
 
-If pic-as cannot find the device, add
+It builds all four hex files into `hex/`, checks the hardware stack depth
+of every build and the program-memory pages of the assembly builds, and
+stops with an error if anything fails. To build by hand instead:
+
+```bash
+xc8-cc -mcpu=16F887 -O2 -mresetbits -o carecarousel_c.hex src/c/*.c
+xc8-cc -mcpu=16F887 -O2 -mresetbits -DSIM_CARDS=1 -o carecarousel_c_sim.hex src/c/*.c
+pic-as -mcpu=16F887 -xassembler-with-cpp src/carecarousel.asm -o carecarousel.hex
+pic-as -mcpu=16F887 -xassembler-with-cpp -DSIM_CARDS=1 src/carecarousel.asm -o carecarousel_sim.hex
+```
+
+If the compiler cannot find the device, add
 `-mdfp="<MPLAB X>/packs/Microchip/PIC16Fxxx_DFP/<version>/xc8"`.
+`-mresetbits` keeps the STATUS register's watchdog flag for the reset log.
+In an MPLAB X project, add the files in `src/c/`, choose XC8 and the
+PIC16F887, set optimisation level 2, and add `SIM_CARDS=1` to the
+preprocessor macros for the simulation build.
 
 **Never flash `carecarousel_sim.hex` to the real device.** In that build,
 anyone with a serial cable can "tap" the carer card, so it is a back door.
 
-The program uses all four program-memory pages. The comment block above the
-`CALLP0` macro in the source explains the paging rule.
+The assembly program uses all four program-memory pages. The comment block
+above the `CALLP0` macro in the source explains the paging rule. In the C
+version the compiler handles the pages itself.
 
 ## Simulation (SimulIDE)
 
-Open [`sim/care_carousel.sim1`](sim/care_carousel.sim1) in SimulIDE 1.1.0-SR2
-and press the power button. The circuit loads `../hex/carecarousel_sim.hex`
-and reloads it each time the simulation starts, so a rebuilt hex is picked up
-without editing the circuit.
+Open [`sim/care_carousel_c.sim1`](sim/care_carousel_c.sim1) (C version) or
+[`sim/care_carousel.sim1`](sim/care_carousel.sim1) (assembly version) in
+SimulIDE 1.1.0-SR2 and press the power button. The circuit loads the
+simulation build from `../hex/` and reloads it each time the simulation
+starts, so a rebuilt hex is picked up without editing the circuit.
 
 SimulIDE has no RFID reader, so the simulation build takes card taps and key
 presses from the serial terminal (J3): open it, turn on its CR button, and
@@ -142,5 +173,6 @@ type the commands in the table above (`K,C`, `K,U`, `Y,1` ...). In the circuit:
 | ULN2003 board                | ULN2803 (the same Darlington driver, 8 channels)      |
 
 The watchdog is off in the simulation (`Wdt_enabled="false"`); the hardware
-build has it on. To rebuild the circuit after changing it in the script:
-`python sim/make_sim1.py sim/care_carousel.sim1`.
+build has it on. To rebuild the circuits after changing them in the script:
+`python sim/make_sim1.py sim/care_carousel.sim1` and
+`python sim/make_sim1.py sim/care_carousel_c.sim1 ../hex/carecarousel_c_sim.hex`.
