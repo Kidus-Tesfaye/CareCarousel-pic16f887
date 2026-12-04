@@ -12,3 +12,5 @@ trial*
 !sim/care_carousel_c.sim1
 *.zip
 *.rar
+*.py
+*.txt
