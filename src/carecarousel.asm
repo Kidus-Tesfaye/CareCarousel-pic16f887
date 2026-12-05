@@ -24,7 +24,7 @@
 ;   RA3      RFID MISO (TTL input)   RC0-RC3  ULN2003 IN1-IN4 (stepper)
 ;   RA4      IR sensor, 0 = pill     RC2      also CCP1 PWM (alarm hum)
 ;   RA5      lid switch, 1 = open    RC4      servo signal (lid latch)
-;   RA6      RFID SCK  (divider)     RC5      spare (ISR timing probe)
+;   RA6      RFID SCK  (divider)     RC5      TP1: high while the ISR runs
 ;   RA7      RFID MOSI (divider)     RC6/RC7  USART TX / RX
 ;   RD0-RD3  keypad rows R1-R4       RE0/RE1  LCD RS / E
 ;   RD4-RD7  LCD D4-D7               RE2      RFID chip select (SDA pin)
@@ -78,6 +78,7 @@
  #define BUTTON    RB0
  #define HOME_SW   RB5
  #define SERVO     RC4
+ #define TP1       RC5          ; test point: high while the ISR runs
  #define LCD_RS    RE0
  #define LCD_E     RE1
  #define RC_NSS    RE2
@@ -341,6 +342,7 @@ PSECT CARECODE,CLASS=CODE,DELTA=2,ABS ; this line is required in pic-as
     CLRF    PCLATH
     MOVF    FSR,W
     MOVWF   FSR_TEMP
+    BSF     TP1             ; probe: high while the ISR runs
 
     ; ---- servo pulse end: Timer1 reached CCPR2 (checked first) ----
     BTFSS   CCP2IF
@@ -484,6 +486,7 @@ ISR_STEP:
     MOVLW   0xF0            ; clear RC0-RC3 only (RC4 is the servo)
     ANDWF   PORTC,F
     BCF     F_COILS
+    BCF     F_HOMING        ; (also when homing gave up without home)
     BSF     F_MOVED
     GOTO    ISR_EXIT
 ISR_MOVE:
@@ -534,6 +537,7 @@ ISR_PORT:                   ; write RC0-RC3, keep RC4-RC7
     DECF    STEPS_HI,F
 
 ISR_EXIT:
+    BCF     TP1
     MOVF    FSR_TEMP,W
     MOVWF   FSR
     MOVF    PCLATH_TEMP,W
