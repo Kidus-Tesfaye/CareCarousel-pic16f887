@@ -15,7 +15,7 @@
  *   timebase.c    10 ms jobs, the clock, the LEDs, once-a-second jobs
  *   dispenser.c   the dose state machine (due, dispense, check, missed)
  *   carer.c       carer PIN, lockout, menu, homing (refill)
- *   inputs.c      keypad, big button, lid switch, LM35 temperature
+ *   inputs.c      keypad, big button, lid switch, temperature (DHT11 or LM35)
  *   actuators.c   motor moves, servo latch, alarm hum
  *   cards.c       card taps and the card table in EEPROM
  *   rfid.c        MFRC522 reader over bit-banged SPI (hardware build)
@@ -39,6 +39,13 @@
 #define SIM_CARDS 0     /* 1 = simulation build: the PC stands in for cards */
 #endif
 
+/* Temperature sensor. The board uses a DHT11 on RA0. The simulation build
+   uses an LM35 on AN0 (SimulIDE's circuit has a dial voltage for it);
+   build with -DTEMP_LM35=1 to use an LM35 on the board as well. */
+#ifndef TEMP_LM35
+#define TEMP_LM35 SIM_CARDS /* 1 = LM35 on AN0, 0 = DHT11 on RA0 */
+#endif
+
 /* ------------------------------------------------------------- pins */
 #define LED_G       PORTAbits.RA1   /* green LED: DOSE READY */
 #define LED_R       PORTAbits.RA2   /* red LED: ALERT */
@@ -51,6 +58,8 @@
 #define HOME_SW     PORTBbits.RB5   /* home switch: 0 = at home */
 #define SERVO       PORTCbits.RC4   /* servo signal (lid latch) */
 #define TP1         PORTCbits.RC5   /* test point: high while the ISR runs */
+#define DHT_PIN     PORTAbits.RA0   /* DHT11 data (10k pull-up to +5 V) */
+#define DHT_TRIS    TRISAbits.TRISA0
 #define LCD_RS      PORTEbits.RE0
 #define LCD_E       PORTEbits.RE1
 #define RC_NSS      PORTEbits.RE2   /* RFID chip select (the board's SDA) */
@@ -68,6 +77,7 @@
 #define SRV_UNLOCK  2000u   /*   calibrate both on the real latch */
 #define HEAT_C      30      /* HEAT alert at 30 C, clears below 29 C */
 #define COLD_C      15      /* COLD alert at 15 C, clears above 16 C */
+#define DHT_PERIOD  30      /* seconds between DHT11 readings */
 
 /* States of the dose state machine (dispenser.c and carer.c) */
 enum {
@@ -137,7 +147,11 @@ extern uint8_t sec, minute, hour, day;  /* day: 0 = Monday ... 6 = Sunday */
 extern uint16_t minute_of_day;          /* 0-1439 */
 extern bool clock_ok, fast_clock;
 extern uint8_t done_day;                /* today's window already handled */
-extern uint8_t temp_c;                  /* LM35 temperature, C */
+extern uint8_t temp_c;                  /* temperature, C */
+#if !TEMP_LM35
+extern bool temp_ok;                    /* temp_c holds a good DHT11 reading */
+extern uint8_t t_dht;                   /* DHT11 start pulse, 10 ms steps */
+#endif
 /* countdowns: t_key, t_msg, t_card, t_hum tick every 10 ms;
    t_ir, t_same, t_liddb every 100 ms; t_sess and t_lock every second */
 extern uint8_t t_key, t_msg, t_card, t_hum, t_ir, t_same, t_liddb, t_sess;
@@ -175,6 +189,9 @@ void key_poll(void);
 void button_poll(void);
 void lid_poll(void);
 void read_temp(void);
+#if !TEMP_LM35
+void dht_poll(void);
+#endif
 /* actuators.c */
 void set_steps(uint16_t n);
 bool motor_busy(void);

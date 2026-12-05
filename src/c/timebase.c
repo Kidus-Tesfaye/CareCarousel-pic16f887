@@ -14,13 +14,16 @@ uint16_t minute_of_day;             /* 0-1439, compared with the dose time */
 bool clock_ok;                      /* the PC has set the time */
 bool fast_clock;                    /* demo: 1 s counts as 1 minute */
 uint8_t done_day = 0xFF;            /* weekday whose dose window is handled */
-uint8_t temp_c;                     /* LM35 temperature, C */
+uint8_t temp_c;                     /* temperature, C */
 
 /* Countdown timers (0 = finished) */
 uint8_t t_key, t_msg, t_card = 25, t_hum;   /* 10 ms steps */
 uint8_t t_ir, t_same, t_liddb;              /* 100 ms steps */
 uint8_t t_sess;                             /* 1 s steps */
 uint16_t t_lock;                            /* 1 s steps */
+#if !TEMP_LM35
+uint8_t t_dht;                              /* 10 ms steps */
+#endif
 
 static uint8_t div10 = 10;          /* 10 ms -> 100 ms */
 static uint8_t tick100 = 10;        /* 100 ms -> 1 s */
@@ -35,6 +38,9 @@ void timebase_10ms(void)
     if (t_card) t_card--;
     if (t_hum && --t_hum == 0)      /* end of a hum burst */
         CCP1CON = 0;
+#if !TEMP_LM35
+    if (t_dht) t_dht--;
+#endif
 
     if (--div10)
         return;
@@ -89,6 +95,13 @@ void second_jobs(void)
     if (--t_tlog)                   /* temperature log every 10 minutes */
         return;
     t_tlog = 10;
+#if !TEMP_LM35
+    if (!temp_ok) {                 /* no good DHT11 reading */
+        log_text("TEMP,ERR");
+        log_end();
+        return;
+    }
+#endif
     log_text("TEMP,");
     tx_num(temp_c);
     tx_ch('C');

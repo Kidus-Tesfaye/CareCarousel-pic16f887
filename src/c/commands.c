@@ -52,7 +52,8 @@ static void cmd_time(const uint8_t *line, uint8_t len)
     log_event("TIME");
 }
 
-/* S: STATUS,MON,0741,<slot>,<dose>,<pills>,<temp>C,<lid> */
+/* S: STATUS,MON,0741,<slot>,<dose>,<pills>,<temp>C,<lid>
+   (<temp> is -- while the DHT11 has no good reading) */
 static void cmd_status(void)
 {
     log_text("STATUS");
@@ -65,6 +66,12 @@ static void cmd_status(void)
     tx_ch(',');
     tx_num(pills);
     tx_ch(',');
+#if !TEMP_LM35
+    if (!temp_ok) {                 /* no good DHT11 reading: "--C" */
+        tx_ch('-');
+        tx_ch('-');
+    } else
+#endif
     tx_num(temp_c);
     tx_ch('C');
     tx_ch(',');

@@ -63,7 +63,8 @@ static void setup(void)
     RC_NSS = 1;                     /* RFID not selected */
 
     OSCCON = 0b01100000;            /* 4 MHz internal oscillator */
-    TRISA = 0b00111001;             /* RA0 RA3 RA4 RA5 in, RA1 RA2 RA6 RA7 out */
+    TRISA = 0b00111001;             /* RA0 RA3 RA4 RA5 in, RA1 RA2 RA6 RA7 out
+                                       (RA0: LM35, or DHT11 data) */
     TRISB = 0b11111111;             /* PORTB all inputs */
     TRISC = 0b10000000;             /* RC7 = RX in, the rest out */
     TRISD = 0b00001111;             /* keypad rows idle as inputs, LCD out */
@@ -71,20 +72,29 @@ static void setup(void)
     WPUB = 0b11111111;              /* weak pull-ups on PORTB */
     CLRWDT();                       /* before moving the prescaler */
     OPTION_REG = 0b00001000;        /* pull-ups on, INT on the falling edge,
-                                       prescaler to the watchdog at 1:1 */
+                                       prescaler to the watchdog at 1:1
+                                       (so Timer0 counts 1 us: DHT11) */
     PR2 = 124;                      /* Timer2: 125 x 16 us = 2 ms */
     SPBRG = 25;                     /* 9600 baud at 4 MHz with BRGH = 1 */
     SPBRGH = 0;
     TXSTA = 0b00100100;             /* TXEN, BRGH */
+#if TEMP_LM35
     ADCON1 = 0b10000000;            /* ADC right-justified, VDD/VSS reference */
+#endif
     PIE1bits.TMR2IE = 1;            /* interrupts: Timer2, receive, CCP2 */
     PIE1bits.RCIE = 1;
     PIE2bits.CCP2IE = 1;
-    ANSEL = 0b00000001;             /* only AN0 is analog */
+#if TEMP_LM35
+    ANSEL = 0b00000001;             /* only AN0 is analog (the LM35) */
+#else
+    ANSEL = 0;                      /* all digital: RA0 is the DHT11 data line */
+#endif
     ANSELH = 0;
     WDTCON = 0b00010110;            /* watchdog 1:65536, about 2.1 s */
     RCSTA = 0b10010000;             /* SPEN, CREN */
+#if TEMP_LM35
     ADCON0 = 0b01000001;            /* ADC Fosc/8 (TAD = 2 us), AN0, on */
+#endif
     T2CON = 0b00000110;             /* Timer2 on, prescale 1:16 */
     CCPR1L = 31;                    /* hum duty 31 x 4 / 125 = about 25 % */
     CCP1CON = 0;                    /* hum off */
@@ -131,6 +141,9 @@ void main(void)
         if (tick_10ms)
             timebase_10ms();
         second_jobs();
+#if !TEMP_LM35
+        dht_poll();                 /* DHT11 temperature reading */
+#endif
         rx_poll();                  /* PC commands */
         card_poll();                /* RFID cards */
         key_poll();                 /* keypad */

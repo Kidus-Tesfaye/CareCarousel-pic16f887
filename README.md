@@ -8,13 +8,115 @@ locked.
 The team presents and uses the **C version** (chosen on 5 Dec 2026 because
 it is easier to read and explain). The firmware also exists in an assembly
 version that behaves the same (same pins, register settings, LCD text and
-serial log); both give the same log in the full-day simulator test:
+serial log); both give the same log in the full-day simulator test. The one
+difference: the C board build reads a DHT11 temperature sensor, while the
+assembly version (and both simulation builds) read an LM35:
 
 - **C (main version)** in [`src/c/`](src/c/), for the MPLAB XC8 compiler: 13
   small `.c` files plus `carecarousel.h`, one file per part of the system.
 - **Assembly (original version, kept as a reference and cross-check)** in
   [`src/carecarousel.asm`](src/carecarousel.asm), for pic-as, in the style
   of the course activity codes.
+
+## Basic version (start here)
+
+[`src/basic/basic.c`](src/basic/basic.c) is a small dispenser in one file,
+built up step by step towards the full version. Step 10 does this:
+
+**No clock needed.** There is no clock chip and no PC link, so the PIC doesn't
+know the time of day. It counts from the refill instead: the **first dose
+comes 1 minute after the refill**, then **one every 2 minutes** until the 6
+doses are used up (`FIRST_MIN`, `EVERY_MIN` and `WINDOW_MIN` in the
+code). The caretaker can restart the count with menu `4`: "first dose in N
+minutes from now".
+
+**The user.** Between doses the LCD counts down and shows the storage
+temperature: `NEXT DOSE IN` / `01:45 25C LEFT 6`. When a dose is due the LCD shows `TAP YOUR CARD` and the
+green LED blinks for 2 minutes (the dose window). The user taps their card:
+only a registered card works (any other shows `UNKNOWN CARD`). The carousel
+turns one compartment, the IR sensor counts the pills that fall, and the LCD
+shows `TAKE YOUR PILLS` / `COUNTED 02 OF 02`. If the count doesn't match the
+pills per dose, it shows `TOO FEW PILLS` or `TOO MANY PILLS` with the count,
+and the red LED stays on until the caretaker logs in. A tap between doses shows `NOT YET`
+with the time left, or `DOSE ALREADY TAKEN`. No tap within a window: `DOSE
+MISSED`, and the red LED stays on until the caretaker logs in. The red LED
+also means no pills were seen, or the carousel needs a refill. There is no
+buzzer or hum: the reminders are the LEDs and the screen.
+
+**HELP button.** Holding the big button (RB0) for **2 seconds** calls for help:
+the LCD shows `HELP CALLED` / `CARER COMING` and the red LED blinks fast until
+the caretaker logs in with the PIN. A short press shows `FOR HELP, HOLD` /
+`THE BUTTON 2 S`. If a dose is due at the same time, `TAP YOUR CARD` still
+shows first. In the simulation a short press of SW2 is the card tap (counted
+when you let go), and holding it 2 s is HELP.
+
+**The carousel** has 7 compartments: the blank one (over the drop hole at home)
+and 6 for pills, so a refill gives 6 doses (`COMPARTMENTS` in the code). One
+turn of the 28BYJ-48 is 4096 half-steps, which doesn't divide by 7, so each
+move is 585 or 586 steps and 7 moves make exactly one turn.
+
+**Temperature.** A DHT11 on RA0 is read every 5 seconds. The 3-pin DHT11
+board (`+`, `OUT`, `−`) has its pull-up on it: `OUT` straight to RA0 (pin 2).
+A bare 4-pin DHT11 needs a 1k-47k resistor from its data pin to +5 V. At **30 °C or more** the LCD shows
+`MEDS TOO HOT`, at **15 °C or less** `MEDS TOO COLD`, and the red LED stays on
+until the temperature is back in range (`HEAT_C`, `COLD_C` in the code). To
+demo it, hold the DHT11 in your hand or breathe on it for a minute. If the
+DHT11 doesn't answer, the screen shows `--C` and `TEMP SENSOR` / `NOT
+ANSWERING` once: menu `5` then says why (see below). The simulation has no DHT11, so it always shows `--C`.
+
+**The caretaker** uses the keypad, not a card: type the PIN (at first `1234`)
+and `#`. The menu (`1ADD 2CLR 3FILL` / `4TIM 5TST 6PIN D`):
+
+| Key | What it does |
+|-----|--------------|
+| `1` | Register a new card: tap it on the reader |
+| `2` | Remove every registered card (`#` to confirm) |
+| `3` | Refill: the carousel turns until the home limit switch (SW3, RB5) closes, so the blank compartment is over the hole. Then `PILLS PER DOSE: 1`: press `1`-`9` to change it (kept after switching off), `#` to go on. Load that many pills in each of compartments 1-6 and press `#` |
+| `4` | First dose in how many minutes from now: 1 or 2 digits, then `#`. The next doses follow every 2 minutes |
+| `5` | Sensor test: line 1 shows the IR sensor (`IR CLEAR`/`IR BLOCK`) and the home switch (`HOME OP`/`HOME CL`) live; line 2 reads the DHT11 every 2 s. Any key ends it |
+| `6` | Change the PIN: type the new one, `#`, then again, `#`. Kept after switching off. Forgot it? Programming the PIC again erases it, and the PIN is `1234` again |
+| `D` | Done (30 s without a key also ends it) |
+
+At power-on the screen shows `REFILL NEEDED`: the PIC doesn't know where the
+carousel is, and turning it to home would drop any pills it passes over the
+hole. The countdown waits while the carousel is empty. A Timer2 interrupt
+counts the seconds, so the countdown keeps going during motor moves and the
+menu. The registered cards are kept in the PIC's EEPROM (programming the PIC
+erases them); the schedule and the dose count start again at every power-on.
+No lid lock yet, and no reset button (pin 1 is not used as a reset). Same
+pins as the full version, so the same breadboard runs both.
+
+**Demo (about 8 minutes):** switch on; type `1234#`; `1` and tap the user's
+card; `3`, wait for homing, `#`; `D`. One minute later the green LED blinks:
+tap the card for dose 1; tap again for `DOSE ALREADY TAKEN`. Two minutes
+later take dose 2. Let dose 3 pass without a tap: when its window ends it
+shows `DOSE MISSED` and the red LED stays on.
+
+**IR sensor not counting?** Use menu `5`. Covering the sensor must show
+`IR BLOCK` and light the module's own LED. If the module LED lights but the
+screen stays `IR CLEAR`, check the wire from its OUT pin to RA4 (pin 6). If the
+module LED doesn't light, turn its blue potentiometer until it does with a
+finger about 1 cm away.
+
+**DHT11 not answering?** Menu `5`, line 2:
+
+| Shows | Meaning | Check |
+|-------|---------|-------|
+| `DHT11: 25C OK` | it works | |
+| `DHT11: NO REPLY` | RA0 is high but nothing answers | `OUT` is on pin 2 (RA0), not pin 3 or another pin; `+` on +5 V |
+| `DHT11: LINE LOW` | RA0 is held low | `OUT` and `−` swapped, or `OUT` touching GND; a bare 4-pin DHT11 without its pull-up |
+| `DHT11: BAD BITS` / `BAD SUM` | it answers, but garbled | a long or loose data wire: keep it short and push it in firmly |
+
+| File | What it is |
+|------|------------|
+| `hex/carecarousel_basic.hex` | for the board (real RFID reader) |
+| `hex/carecarousel_basic_sim.hex` | simulation build: a short press of the big button (SW2) stands in for the card; hold it 2 s for HELP |
+| `sim/care_carousel_basic.sim1` | SimulIDE circuit that runs the simulation build |
+
+```bash
+xc8-cc -mcpu=16F887 -O2 -o carecarousel_basic.hex src/basic/basic.c
+xc8-cc -mcpu=16F887 -O2 -DSIM_CARDS=1 -o carecarousel_basic_sim.hex src/basic/basic.c
+```
 
 > The earlier vending-machine version of this project is kept under the git
 > tag `archive/vending-machine` (`git checkout archive/vending-machine`).
@@ -40,7 +142,9 @@ and the cards (see [PC commands](#pc-commands)).
 - PIN lockout that gets longer after repeated wrong PINs, and survives a reset
 - Settings, slot position and cards are stored in EEPROM with a checksum
 - Write-ahead flag: a reset in the middle of a dose cannot cause a double dose
-- LM35 storage temperature on AN0 (HEAT at 30 °C, COLD at 15 °C)
+- DHT11 storage temperature on RA0, read every 30 s (HEAT at 30 °C, COLD at 15 °C;
+  `TEMP,ERR` if the sensor stops answering). The simulation builds and the
+  assembly version use an LM35 on AN0 instead
 - Watchdog timer and 4.0 V brown-out reset; the reset cause is logged
 - USART log at 9600 8N1; every line ends in `*hh`, an XOR checksum
 
@@ -48,7 +152,7 @@ and the cards (see [PC commands](#pc-commands)).
 
 | Pin       | Function                          | Pin       | Function                      |
 |-----------|-----------------------------------|-----------|-------------------------------|
-| RA0/AN0   | LM35 temperature                  | RB0/INT   | Big button to GND (HELP)      |
+| RA0/AN0   | DHT11 data (LM35 in sim / asm)    | RB0/INT   | Big button to GND (HELP)      |
 | RA1 / RA2 | Green (DOSE READY) / red (ALERT) LED | RB1-RB4 | Keypad columns C1-C4          |
 | RA3       | RFID MISO                         | RB5       | Home switch (0 = at home)     |
 | RA4       | IR sensor (0 = pill passing)      | RC0-RC3   | ULN2003 IN1-IN4               |
@@ -57,6 +161,9 @@ and the cards (see [PC commands](#pc-commands)).
 | RD0-RD3   | Keypad rows R1-R4                 | RC6 / RC7 | USART TX / RX                 |
 | RD4-RD7   | LCD D4-D7 (4-bit mode)            | RE0 / RE1 | LCD RS / E                    |
 | RE2       | RFID chip select (SDA pin)        |           |                               |
+
+DHT11: pin 1 to +5 V, pin 2 (data) to RA0 with a 10 kΩ pull-up to +5 V, pin 4
+to GND (a 3-pin DHT11 module has the pull-up built in).
 
 RFID reader: RFID-RC522 (MFRC522), bit-banged SPI. The module runs on 3.3 V,
 so the PIC's 5 V outputs go through resistor dividers.
@@ -129,6 +236,10 @@ xc8-cc -mcpu=16F887 -O2 -mresetbits -o carecarousel_c.hex src/c/*.c
 xc8-cc -mcpu=16F887 -O2 -mresetbits -DSIM_CARDS=1 -o carecarousel_c_sim.hex src/c/*.c
 ```
 
+The board build reads a DHT11 on RA0. To use an LM35 on AN0 instead, add
+`-DTEMP_LM35=1`. The simulation build always uses the LM35, because the
+SimulIDE circuit feeds AN0 from a dial voltage.
+
 The assembly version (original, reference) is built with pic-as:
 
 ```bash
@@ -141,11 +252,14 @@ them into `hex/` to replace the committed ones.
 
 The automated checks (hardware stack depth, program-memory pages, and the
 full-day MPLAB SIM test) were run with helper scripts that are not included
-in this repository. Results on 5 Dec 2026:
+in this repository. Results on 5 Dec 2026 (the C program-memory figure is
+for the DHT11 board build; the stack figure was checked again after the
+DHT11 change, but the full-day test ran on the simulation build, which uses
+the LM35):
 
 | Check                                   | C build        | Assembly build |
 |-----------------------------------------|----------------|----------------|
-| Program memory used                     | 6,376 of 8,192 words | 4,345 of 8,192 words |
+| Program memory used                     | 6,603 of 8,192 words | 4,345 of 8,192 words |
 | Worst-case hardware stack               | 7 of 8 levels  | 7 of 8 levels  |
 | Full-day MPLAB SIM test (30 log lines)  | all 30 match   | all 30 match   |
 
@@ -156,7 +270,7 @@ In an MPLAB X project, add the files in `src/c/`, choose XC8 and the
 PIC16F887, set optimisation level 2, and add `SIM_CARDS=1` to the
 preprocessor macros for the simulation build.
 
-**Never flash `carecarousel_sim.hex` to the real device.** In that build,
+**Never flash `carecarousel_c_sim.hex` or `carecarousel_sim.hex` to the real device.** In that build,
 anyone with a serial cable can "tap" the carer card, so it is a back door.
 
 The assembly program uses all four program-memory pages. The comment block
@@ -178,7 +292,7 @@ type the commands in the table above (`K,C`, `K,U`, `Y,1` ...). In the circuit:
 | Part on the board            | In the simulation                                     |
 |------------------------------|-------------------------------------------------------|
 | U5 RFID reader               | none: `K,U` / `K,C` from the terminal                 |
-| U2 LM35                      | dial voltage source, 0–0.5 V (0.25 V = 25 °C)         |
+| U2 (DHT11 on the board)      | LM35 input: dial voltage, 0–0.5 V (0.25 V = 25 °C)    |
 | U4 IR module                 | push button `U4 IR`: each press is one pill           |
 | SW4 lid switch               | toggle switch, starts closed (lid shut)               |
 | SW3 home switch, SW2 HELP    | push buttons (hold HELP for 2.5 s)                    |

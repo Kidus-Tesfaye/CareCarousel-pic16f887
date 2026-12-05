@@ -102,6 +102,11 @@ static void st_idle(void)
     lcd_data(':');
     lcd_2dig(minute);
     lcd_text("  T ");
+#if !TEMP_LM35
+    if (!temp_ok)                   /* no good DHT11 reading: "T --C" */
+        lcd_text("--");
+    else
+#endif
     lcd_2dig(temp_c);
     lcd_data('C');
 }

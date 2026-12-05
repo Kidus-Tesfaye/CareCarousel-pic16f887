@@ -278,7 +278,7 @@ def draw():
     pins += [("R", 40 + 56 * i, n, str(40 - i)) for i, n in enumerate(right)]
     u1 = box(PX, PY, PW, 1144, ["U1", "PIC16F887", "40-pin DIP", "(pin 1 is next",
                                 "to the notch)"], pins, stub=32, title_size=21)
-    lflags = ["MCLR", "LM35", "LED_G", "LED_R", "RFID_MISO", "IR_OUT", "LID_SW",
+    lflags = ["MCLR", "DHT11", "LED_G", "LED_R", "RFID_MISO", "IR_OUT", "LID_SW",
               "LCD_RS", "LCD_E", "RFID_NSS", None, None, "RFID_MOSI", "RFID_SCK",
               "IN1", "IN2", "IN3", "IN4", "ROW1", "ROW2"]
     rflags = ["PGD", "PGC", "HOME", "COL4", "COL3", "COL2", "COL1", "HELP_BTN",
@@ -364,19 +364,29 @@ def draw():
     flag(990, 640, "PGC", "R")
     nc(*j2["LVP"])
 
-    # ---------------------------------------------------------- LM35 + LEDs
+    # ---------------------------------------------------------- DHT11 + LEDs
     heading(80, 860, "Temperature and LEDs")
-    u2 = box(260, 890, 170, 140, ["U2", "LM35"],
-             [("L", 30, "+VS", "1"), ("L", 110, "GND", "3"), ("R", 70, "VOUT", "2")],
-             title_at=(345, 975))
-    wire(u2["+VS"], (170, 920))
+    u2 = box(260, 890, 170, 140, ["U2", "DHT11"],
+             [("L", 30, "VCC", "1"), ("L", 110, "GND", "4"), ("R", 50, "NC", "3"),
+              ("R", 110, "DATA", "2")],
+             title_at=(322, 945))
+    wire(u2["VCC"], (170, 920))
     wire(u2["GND"], (170, 1000))
     cap(170, 920, 1000, "C5", "100 nF", lab="left")
     supply(200, 920)
     dot(200, 920)
     gnd(200, 1000)
     dot(200, 1000)
-    flag(*u2["VOUT"], "LM35", "R")
+    nc(*u2["NC"])
+    # DATA needs a pull-up to +5 V (R13); 3-pin modules have it built in
+    wire(u2["DATA"], (500, 1000))
+    dot(500, 1000)
+    resistor(500, 1000, 660, 1000, "R13", "10 kΩ")
+    supply(660, 1000)
+    wire((500, 1000), (500, 1060))
+    flag(500, 1060, "DHT11", "R")
+    text(80, 1120, "U2 pins 1–4 from the left, grille facing you. A 3-pin DHT11 module "
+         "(S, +, −) has R13 built in.", 15, c=GREY)
     for fx, rx, lx, net, ref, rref, col in [(560, 600, 760, "LED_G", "D2", "R2", "green"),
                                             (900, 940, 1100, "LED_R", "D3", "R3", "red")]:
         flag(fx, 920, net, "L")
@@ -573,12 +583,12 @@ def draw():
         "• Put C2 and C3 right at the PIC power pins",
         "  (11/12 and 32/31).",
         "• RB0–RB5 use the PIC's internal pull-ups.",
-        "  RA4 and RA5 have none: U4 has its own and",
-        "  R5 serves SW4.",
+        "  RA0, RA4 and RA5 have none: R13 serves the",
+        "  DHT11, U4 has its own and R5 serves SW4.",
         "• U3 and M2 get their own wires from J1.",
         "  All grounds are common.",
         "• J2 pin 1 (VPP) lines up with the PICkit arrow.",
-        "• Flash hex/carecarousel.hex. Never flash the",
+        "• Flash hex/carecarousel_c.hex. Never flash the",
         "  _sim build: it lets the PC fake a card tap.",
     ]
     ltext(nx, ny + 40, notes, 17, gap=1.45)
@@ -602,10 +612,10 @@ def draw():
     # ---------------------------------------------------------- title block
     rect(2450, 2150, 860, 180, sw=2)
     text(2475, 2200, "CareCarousel (PIC16F887): breadboard schematic", 26)
-    text(2475, 2250, "ELE3614 portfolio · matches src/carecarousel.asm · 2 Dec 2026 · rev B",
+    text(2475, 2250, "ELE3614 portfolio · matches src/c/ (C version) · 5 Dec 2026 · rev C",
          17, c=GREY)
-    text(2475, 2290, "rev A (27 Nov 2026) was the vending machine; it is in the git tag "
-         "archive/vending-machine.", 15, c=GREY)
+    text(2475, 2290, "rev C: DHT11 replaces the LM35. rev A (27 Nov 2026) was the vending "
+         "machine (git tag archive/vending-machine).", 15, c=GREY)
 
 
 def main():

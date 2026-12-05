@@ -265,26 +265,27 @@ def page():
 
     a("<h1>CareCarousel</h1>")
     a('<div class="sub">Operating and troubleshooting guide · PIC16F887 breadboard prototype · '
-      "ELE3614 portfolio · 3 December 2026</div>")
+      "C firmware · ELE3614 portfolio · 5 December 2026</div>")
     a('<p class="lead">CareCarousel is a once-a-day pill dispenser. A carer loads up to seven doses '
       "into a turning carousel and locks the lid. At the dose time the device hums and blinks "
       "green. The user taps their card, the carousel turns one step, and the pills drop down a "
       "chute past an infrared sensor that counts them. A PC on the serial port receives a log of "
       "everything and can change the settings.</p>")
     a(table(["Key facts", ""], [
-        ["Firmware", "%s, built 3 December 2026. Never program %s into the board."
-         % (c("hex/carecarousel.hex"), c("hex/carecarousel_sim.hex"))],
+        ["Firmware", "%s, built 5 December 2026 from the C source in %s. Never program %s "
+                     "into the board."
+         % (c("hex/carecarousel_c.hex"), c("src/c/"), c("hex/carecarousel_c_sim.hex"))],
         ["Default PIN", c("1234")],
         ["Dose", "08:00, 3 pills, once a day. The dose window is open for 30 minutes."],
-        ["Clock", "No clock chip. Every start sets the clock to 07:55 (Monday on a new board, "
-                  "otherwise the day of the last dose). The PC can set the real time."],
+        ["Clock", "No clock chip. After every start the time is unknown and no dose is given "
+                  "until the PC sets the clock with %s." % c("T,hhmmss,d")],
         ["Carousel", "7 compartments (one dose each) and a blank position that covers the drop "
                      "hole at home."],
         ["Cards", "Up to 4 (carer and user cards): 13.56 MHz MIFARE cards with a 4-byte ID, such "
                   "as the white card and blue tag sold with the RC522 reader."],
         ["Lid", "Locked by the servo. No lid switch: U1 pin 7 (RA5) is wired to the – rail."],
-        ["PC link", "9600 baud, 8N1, no flow control. Needed to add the user's card and to change "
-                    "the PIN, dose time and pill count."],
+        ["PC link", "9600 baud, 8N1, no flow control. Needed to set the clock, to add the user's "
+                    "card and to change the PIN, dose time and pill count."],
     ], ["22%", "78%"]))
     a("<h3>Contents</h3>")
     a('<ol class="toc">' + "".join("<li>%s</li>" % t for t in (
@@ -312,7 +313,7 @@ def page():
         ["SW3 home switch", "RB5 (38)", "Closes when the carousel is at home."],
         ["U4 IR sensor", "RA4 (6)", "Counts the pills falling down the chute."],
         ["M2 servo", "RC4 (23) through R6", "Lid latch: locks and unlocks the lid."],
-        ["U2 LM35", "RA0 (2)", "Measures the storage temperature."],
+        ["U2 DHT11", "RA0 (2), with R13 10 kΩ to +5 V", "Measures the storage temperature."],
         ["SW2 big button", "RB0 (33)", "Short press: next dose time. Hold for 2.5 s: HELP."],
         ["D2 green, D3 red", "RA1, RA2 (3, 4)", "Green blinks while a dose is due. Red stays "
                                                 "on while an alert is open."],
@@ -336,15 +337,17 @@ def page():
       "<li>Under <b>Hex File</b>, browse to %s.</li>"
       "<li>Click <b>Program</b> and wait for programming to complete.</li>"
       "<li>The board restarts. If nothing happens, press SW1 or unplug the PICkit.</li>"
-      "</ol>" % c("hex/carecarousel.hex"))
+      "</ol>" % c("hex/carecarousel_c.hex"))
     a(box("note", "<p><b>Programming erases the PIC's EEPROM.</b> The cards, PIN, dose time and "
                   "pill count go back to their defaults (log %s), so set up the carer card "
                   "again (section 4).</p>" % c("EEPROM,DEFAULTS")))
     a(box("warn", "<p><b>Never program %s.</b> In that build, anyone with a serial cable can "
-                  "“tap” the carer card. It is only for SimulIDE.</p>" % c("carecarousel_sim.hex")))
-    a("<p>After a change to the source, rebuild with "
-      "<code>pic-as -mcpu=16F887 -xassembler-with-cpp src/carecarousel.asm -o hex/carecarousel.hex</code> "
-      "(add <code>-mdfp=…</code> if pic-as cannot find the device). If IPE reports an error, "
+                  "“tap” the carer card. It is only for SimulIDE.</p>" % c("carecarousel_c_sim.hex")))
+    a("<p>After a change to the source in <code>src/c/</code>, rebuild with the MPLAB XC8 "
+      "compiler from the repository folder: "
+      "<code>xc8-cc -mcpu=16F887 -O2 -mresetbits -o carecarousel_c.hex src/c/*.c</code>, then "
+      "copy <code>carecarousel_c.hex</code> into <code>hex/</code>. Add <code>-mdfp=…</code> if "
+      "the compiler cannot find the device (see the README). If IPE reports an error, "
       "see 13.1.</p>")
 
     # 3
@@ -353,9 +356,12 @@ def page():
     a(table(["Screen", "Meaning"], [
         [lcd("SETUP: TAP THE", "CARER CARD"), "No carer card is stored yet (the first start "
                                               "after programming). See section 4."],
-        [lcd("REFILL NEEDED", "CARER INFORMED"), "The carousel isn't homed, or all 7 "
-                                                 "compartments are used. No dose can start "
-                                                 "until a refill (7.4)."],
+        [lcd("SET THE CLOCK", "FROM THE PC"), "Normal after every start: the time is unknown, so "
+                                              "no dose is given until the PC sends %s "
+                                              "(section 11)." % c("T,hhmmss,d")],
+        [lcd("REFILL NEEDED", "CARER INFORMED"), "The clock is set, but the carousel isn't "
+                                                 "homed, or all 7 compartments are used. No "
+                                                 "dose can start until a refill (7.4)."],
         [lcd("NEXT DOSE 08:00", "NOW 07:55  T 23C"), "Ready. It shows the dose time, the clock "
                                                      "and the temperature."],
         [lcd("SEE YOUR CARER", "DOSE PROBLEM"), "Power was lost while the carousel was turning "
@@ -366,25 +372,29 @@ def page():
     a('<div class="log">RESET,POWER*26        <span class="c">why it started: POWER, MCLR (SW1), BROWNOUT or WATCHDOG</span>\n'
       'READY*4B\n'
       'EEPROM,DEFAULTS*34    <span class="c">only on the first start after programming</span>\n'
-      'TIME,MON,0755*5E      <span class="c">the clock starts at 07:55</span>\n'
-      'LID,LOCKED*67         <span class="c">the servo locked the lid</span>\n'
+      'LID,LOCKED*67        <span class="c">the servo locked the lid</span>\n'
       'RFID,92*3E            <span class="c">the reader answered (91 or 92; copies of the chip may differ)</span></div>' + '</div>')
     a("<p>Each log line ends with <code>*</code> and two hex digits: a checksum, the XOR of all "
       "the characters before it.</p>")
-    a(box("note", "<p><b>The clock.</b> The PIC has no clock chip, so every start sets the clock "
-                  "to 07:55. On a new board it is Monday. Once a dose has been given, the clock "
-                  "starts on the day of the last dose, so a restart never brings a second dose "
-                  "on the same day. It can delay the next one instead. With the default dose "
-                  "time, a new board's first dose comes due at 08:00, five minutes after start-up "
-                  "(once the carousel is loaded). To use the real time, send %s after each "
-                  "start.</p>" % c("T,hhmmss,d")))
+    a(box("note", "<p><b>The clock.</b> The PIC has no clock chip, so after every start it "
+                  "doesn't know the time. It shows %s and gives no dose until the PC sends %s, "
+                  "so a power cut can never bring a dose at the wrong time. For example, %s is "
+                  "Monday 07:55:00; the reply is %s. The weekday of the last dose is kept in "
+                  "EEPROM, so setting the clock to that day again never brings a second dose. The "
+                  "clock runs on the PIC's internal oscillator, which can drift by up to about 15 "
+                  "minutes a day, so send %s again once a day.</p>"
+                  % (lcdi("SET THE CLOCK", "FROM THE PC"), c("T,hhmmss,d"), c("T,075500,1"),
+                     c("TIME,MON,0755"), c("T"))))
 
     # 4
     a("<h2>4. First-time setup</h2>")
     a('<ol class="steps">'
       "<li>Program the board (section 2). The screen shows %s.</li>"
       "<li>Tap the card that will be the carer's: %s. The first card tapped on a new board "
-      "always becomes the carer card.</li>"
+      "always becomes the carer card. Then the screen shows %s.</li>"
+      "<li>Set the clock from the PC (section 11): send %s with the real time and day "
+      "(this example is Monday 07:55:00). The log shows %s and the screen %s until the "
+      "carousel is loaded.</li>"
       "<li>Log in: tap the carer card, type <b>1 2 3 4</b> and press <b>#</b>. The menu shows %s.</li>"
       "<li>Add the user's card (needs the PC): send %s. The screen shows %s. Tap the user's "
       "card. The log shows %s.</li>"
@@ -392,12 +402,14 @@ def page():
       "<li>Load the carousel (7.4).</li>"
       "<li>Shut the lid and press <b>D</b>. The lid locks and the screen shows %s.</li>"
       "</ol>" % (lcdi("SETUP: TAP THE", "CARER CARD"), lcdi("CARER CARD SAVED", "PIN IS 1234"),
+                 lcdi("SET THE CLOCK", "FROM THE PC"), c("T,075500,1"), c("TIME,MON,0755"),
+                 lcdi("REFILL NEEDED", "CARER INFORMED"),
                  lcdi("1 OPEN LID", "2 REFILL  D EXIT"), c("LU"), lcdi("TAP THE NEW CARD", ""),
                  c("CARD,SAVED,U"), c("D,0800"), c("N,3"), c("P,4821"),
                  lcdi("NEXT DOSE 08:00", "NOW 07:57  T 23C")))
     a(box("warn", "<p><b>Without the PC link</b> the board keeps the defaults (08:00, 3 pills, "
-                  "PIN 1234) but cannot learn the user's card, so no dose can be given. If the "
-                  "PIC doesn't answer the PC, see 13.5.</p>"))
+                  "PIN 1234) but cannot set its clock or learn the user's card, so no dose can be "
+                  "given. If the PIC doesn't answer the PC, see 13.5.</p>"))
 
     # 5
     a("<h2>5. Carer login, PIN and cards</h2>")
@@ -475,13 +487,13 @@ def page():
       "friction. Shape the latch so that pulling the lid pushes along the arm towards its pivot, "
       "not sideways.</li>"
       "<li><b>Adjusting the positions.</b> %s and %s near the top of "
-      "<code>src/carecarousel.asm</code> are pulse widths in microseconds (1.0 ms and 2.0 ms). "
+      "<code>src/c/carecarousel.h</code> are pulse widths in microseconds (1.0 ms and 2.0 ms). "
       "Change them, rebuild and program again. Most SG90 and MG90S servos accept about "
       "500–2500 µs. If the arm hits a stop, the servo buzzes and draws a lot of current, so move "
       "the value back a little.</li>"
       "<li><b>Keep U1 pin 7 (RA5) wired to the – rail.</b> If it is left open, the PIC sees a "
       "lid that opens by itself and shows %s, and a refill asks %s.</li></ul>"
-      % (c("SRV_LOCK EQU 1000"), c("SRV_UNLOCK EQU 2000"), lcdi("TAMPER ALARM", "LID FORCED OPEN"),
+      % (c("#define SRV_LOCK 1000u"), c("#define SRV_UNLOCK 2000u"), lcdi("TAMPER ALARM", "LID FORCED OPEN"),
          lcdi("CLOSE THE LID", "THEN PRESS 2")))
 
     # 7
@@ -605,17 +617,24 @@ def page():
     a("<h2>10. Lights, sounds, alerts and temperature</h2>")
     a(table(["Signal", "Meaning"], [
         ["Green LED blinking", "A dose is due."],
-        ["Red LED on", "An alert is open: HELP, dose missed, dose problem, too hot or too cold. "
+        ["Red LED on", "An alert is open: HELP, dose missed, dose problem, too hot, too cold "
+                       "or no answer from the temperature sensor. "
                        "It goes off when a carer logs in."],
         ["Short hum (0.2 s)", "A dose has come due; it repeats every minute while the dose is due."],
         ["Long hum (1 s)", "HELP, dose missed, dose problem, or a PIN lockout."],
         ["Motor humming while still", "Normal. There is no buzzer: the alarm drives one motor "
                                       "coil at 500 Hz (IN3). It is silent while the carousel moves."],
     ], ["26%", "74%"]))
-    a("<p><b>Temperature.</b> The LM35 is read every second. The idle screen shows it "
-      "(<code>T 23C</code>) and the log records it every 10 minutes (%s). At 30&nbsp;°C or more the "
-      "log shows %s (cleared below 29&nbsp;°C); at 15&nbsp;°C or less, %s (cleared above 16&nbsp;°C). Both turn "
-      "on the red LED. They don't stop doses.</p>" % (c("TEMP,23C"), c("HEAT,31C"), c("COLD,14C")))
+    a("<p><b>Temperature.</b> The DHT11 is read every 30 seconds, the first time 2 seconds "
+      "after start-up (until then the screen shows <code>T --C</code>). It is accurate to about "
+      "2&nbsp;°C. The idle screen shows it (<code>T 23C</code>) and the log records it every 10 "
+      "minutes (%s). At 30&nbsp;°C or more the log shows %s (cleared below 29&nbsp;°C); at "
+      "15&nbsp;°C or less, %s (cleared above 16&nbsp;°C). Both turn on the red LED. They don't "
+      "stop doses. If the DHT11 doesn't answer three times in a row, the log shows %s, the red "
+      "LED comes on and the screen shows <code>T --C</code>. A reading is skipped while the "
+      "carousel or the servo moves, and a PC command sent at the exact moment of a reading "
+      "(5 ms) can be lost: send it again.</p>"
+      % (c("TEMP,23C"), c("HEAT,31C"), c("COLD,14C"), c("TEMP,ERR")))
     a("<p><b>Faults.</b> %s appears after %s (no pill seen) or %s (power lost during a dose). "
       "The board gives no dose while it shows; user cards are ignored. A carer logs in and "
       "presses D to clear it. After %s, press 2 to re-home as well, or the fault comes back at "
@@ -660,7 +679,7 @@ def page():
          "Why the PIC started: power on, reset button, supply below 4.0 V, program stuck for 2 s."],
         [c("READY"), "Start-up finished."],
         [c("EEPROM,DEFAULTS"), "The settings were blank (after programming) and got their defaults."],
-        [c("TIME,MON,0755"), "The clock was set, at start-up or by T."],
+        [c("TIME,MON,0755"), "The clock was set by T."],
         [c("RFID,92"), "The reader's version: 91 or 92 for a genuine chip; 00 or FF means no answer."],
         [c("LID,LOCKED") + " " + c("LID,UNLOCKED,MON,0755"), "The servo moved."],
         [c("CARD,CARER,SAVED"), "The first card became the carer card."],
@@ -680,6 +699,7 @@ def page():
         [c("MISSED,MON,0830"), "Nobody tapped within 30 minutes."],
         [c("FAULT,RESET"), "Power was lost while the carousel was turning."],
         [c("HELP,MON,0805"), "The big button was held."],
+        [c("TEMP,ERR"), "The DHT11 didn't answer three times in a row (13.9)."],
         [c("TEMP,23C") + " " + c("HEAT,31C") + " " + c("COLD,14C"), "Temperature every 10 "
                                                                     "minutes; too hot; too cold."],
         [c("LID,OPEN") + " " + c("LID,CLOSED") + " " + c("TAMPER"), "Lid switch only: not seen "
@@ -718,7 +738,8 @@ def page():
         ("HOME NOT FOUND", "CHECK SENSOR", "The home switch didn't close within one turn (13.6)."),
         ("TAMPER ALARM", "LID FORCED OPEN", "U1 pin 7 isn't tied to ground (13.7)."),
         ("CLOSE THE LID", "THEN PRESS 2", "U1 pin 7 isn't tied to ground (13.7)."),
-        ("SET THE CLOCK", "FROM THE PC", "An older firmware is on the PIC (13.9)."),
+        ("SET THE CLOCK", "FROM THE PC", "The time is unknown (after every start): send "
+                                         "T,hhmmss,d from the PC (11). No dose until then."),
     ]
     a(table(["Screen", "Meaning"], [[lcd(x, y), m] for x, y, m in rows], ["30%", "70%"]))
 
@@ -746,7 +767,7 @@ def page():
          "Adapter on. PICkit pin 2 to the + rail and pin 3 to the – rail. PGD to pin 40 and PGC "
          "to pin 39, not swapped. 5 V on pins 11 and 32, 0 V on pins 12 and 31."],
         ["Programs, but the board does nothing", "PIC held in reset, or the wrong file.",
-         "Press SW1 or unplug the PICkit. Check that the file is %s." % c("hex/carecarousel.hex")],
+         "Press SW1 or unplug the PICkit. Check that the file is %s." % c("hex/carecarousel_c.hex")],
     ])
     trouble("13.2 Power and restarts", [
         [c("RESET,BROWNOUT") + ", or " + lcdi("CARECAROUSEL", "STARTING...") + " over and over",
@@ -846,8 +867,8 @@ def page():
     trouble("13.8 Doses and the IR sensor", [
         [lcdi("TAP YOUR CARD", "FOR YOUR PILLS") + " never appears", "A condition isn't met.",
          "The carousel is homed and loaded (not REFILL NEEDED). Today's dose wasn't given "
-         "already. The clock: send S to see the time and dose time (the clock restarts at 07:55 "
-         "at every start). No fault screen."],
+         "already. The clock is set (not SET THE CLOCK) and right: send S to see the time and "
+         "dose time. No fault screen."],
         [lcdi("SEE YOUR CARER", "DOSE PROBLEM") + " after a dose (" + c("FAULT,EMPTY") + ")",
          "No pill crossed the beam.",
          "Compartment empty or pills stuck. U4's LED lights with a pill in front of it. U4 OUT "
@@ -866,25 +887,29 @@ def page():
     ])
     trouble("13.9 Alerts, temperature and the clock", [
         ["The red LED stays on", "An alert is open.", "The log says which (HELP, MISSED, "
-         "FAULT, HEAT, COLD). A carer login clears it."],
-        [c("COLD,0C") + " (" + c("T 00C") + ")", "The LM35 is missing or not powered.",
-         "Flat face towards you, left to right: +5 V, VOUT to U1 pin 2, GND. A reversed LM35 "
-         "gets hot: power off and turn it round."],
-        [c("HEAT,249C"), "Pin 2 is above 2.5 V.", "VOUT touching +5 V, or the LM35 wired wrong."],
-        ["The temperature jumps around", "Noise.", "C5 100 nF at the LM35; keep it away from U6, "
-                                                   "which gets warm."],
-        ["Wrong time after a power cut", "Normal: no clock chip.", "Send %s." % c("T,hhmmss,d")],
-        [lcdi("SET THE CLOCK", "FROM THE PC"), "An older firmware.", "Program %s of 3 December "
-                                                                    "2026." % c("hex/carecarousel.hex")],
+         "FAULT, HEAT, COLD, TEMP,ERR). A carer login clears it."],
+        [c("TEMP,ERR") + " (" + c("T --C") + ")", "The DHT11 doesn't answer.",
+         "Grille towards you, pins 1–4 from the left: 1 to +5 V, 2 (DATA) to U1 pin 2, 3 "
+         "unused, 4 to GND. R13 10 kΩ from pin 2 to +5 V (a 3-pin module has it built in: its "
+         "S pin goes to U1 pin 2). The board must run the DHT11 build: %s, not the simulation "
+         "build." % c("hex/carecarousel_c.hex")],
+        ["The temperature reads a few degrees high", "The DHT11 sits near a warm part.",
+         "Keep it away from U6 and the motor driver. It is only accurate to about 2 °C."],
+        [lcdi("SET THE CLOCK", "FROM THE PC"), "Normal after every start: no clock chip.",
+         "Send %s. No dose is given until you do." % c("T,hhmmss,d")],
+        ["The clock is a few minutes off", "The internal oscillator drifts (up to about 15 "
+                                           "minutes a day).",
+         "Send %s again; once a day is enough." % c("T,hhmmss,d")],
     ])
 
     # 14
     a("<h2>14. Limits of this prototype</h2>")
     a("<ul><li>It is a coursework prototype, not a medical device.</li>"
-      "<li>No clock chip: every start sets the clock to 07:55 on the day of the last dose "
-      "(Monday on a new board). After a power cut, the next dose can come at the wrong time of "
-      "day, or a day late, until %s is sent. A restart never gives a second dose on the same "
-      "day.</li>"
+      "<li>No clock chip: after every start, no dose is given until the PC sends %s, and the "
+      "clock can drift by up to about 15 minutes a day, so it must be set again daily. A "
+      "restart never gives a second dose on the same day.</li>"
+      "<li>The dose window must end before midnight: use a dose time of 23:29 or earlier. A "
+      "later time makes the next day's dose come out as already handled.</li>"
       "<li>No lid switch: no tamper alarm, the lid can lock while open, and the carousel can "
       "turn with the lid open.</li>"
       "<li>“CARER INFORMED” means the PC log, the red LED and the hum; nothing is sent "

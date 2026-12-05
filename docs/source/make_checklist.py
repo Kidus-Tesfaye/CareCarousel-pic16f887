@@ -10,7 +10,7 @@ E = html.escape
 
 PARTS = [
     ("U1", "PIC16F887, 40-pin DIP (+ socket)", 1),
-    ("U2", "LM35 temperature sensor, TO-92", 1),
+    ("U2", "DHT11 temperature sensor (or a 3-pin DHT11 module)", 1),
     ("U3", "ULN2003 stepper driver board", 1),
     ("U4", "IR obstacle module, FC-51 type (OUT, GND, VCC)", 1),
     ("U5", "RFID-RC522 module (MFRC522) + cards or tags", "1 + 2"),
@@ -27,6 +27,7 @@ PARTS = [
     ("SW4", "Reed switch + magnet (or microswitch), lid", 1),
     ("TP1", "Header pin (test point)", 1),
     ("R1, R5", "10 kΩ", 2),
+    ("R13", "10 kΩ (not needed with a 3-pin DHT11 module)", 1),
     ("R2, R3", "330 Ω", 2),
     ("R4", "100 Ω", 1),
     ("R6", "220 Ω", 1),
@@ -89,7 +90,7 @@ STAGES = [
             ("—", "J3 5V", "→ nothing", "board runs on J1"),
         ]),
     ], "Before U1 goes in: the + rail reads about 5 V and the 3.3 V strip 3.2–3.4 V. "
-       "Then flash hex/carecarousel.hex. A terminal at 9600 baud 8N1 shows "
+       "Then flash hex/carecarousel_c.hex. A terminal at 9600 baud 8N1 shows "
        "RESET,POWER and READY (and EEPROM,DEFAULTS on the very first run). "
        "Ignore RFID lines until Stage 3."),
     ("Stage 2: LCD", "R4: use a plain wire instead if your LCD board already has a backlight resistor.", [
@@ -144,14 +145,16 @@ STAGES = [
         ]),
     ], "Tap the carer card: ENTER PIN #=OK. Type 1 2 3 4 #: the menu "
        "1 OPEN LID / 2 REFILL D EXIT appears. Press D to leave."),
-    ("Stage 5: LM35", "Flat face toward you, legs down: pins 1, 2, 3 from left to right.", [
+    ("Stage 5: DHT11", "Grille toward you, legs down: pins 1–4 from the left; pin 3 unused.", [
         (None, [
-            ("Wire", "U2 pin 1 (+VS)", "→ + rail", ""),
-            ("Wire", "U2 pin 2 (VOUT)", "→ U1 pin 2", ""),
-            ("Wire", "U2 pin 3 (GND)", "→ – rail", ""),
-            ("C5 100 nF", "U2 pin 1", "→ U2 pin 3", ""),
+            ("Wire", "U2 pin 1 (VCC)", "→ + rail", ""),
+            ("Wire", "U2 pin 2 (DATA)", "→ U1 pin 2", ""),
+            ("R13 10 kΩ", "U2 pin 2", "→ + rail", "pull-up"),
+            ("Wire", "U2 pin 4 (GND)", "→ – rail", ""),
+            ("C5 100 nF", "U2 pin 1", "→ U2 pin 4", ""),
         ]),
-    ], "Send S from the terminal: the STATUS line shows room temperature, e.g. 23C."),
+    ], "Wait 30 s, then send S: the STATUS line shows e.g. 23C. --C means no "
+       "answer: check pin 2 and R13. 3-pin module: S = pin 2, no R13."),
     ("Stage 6: carousel motor and home switch", None, [
         (None, [
             ("Wire", "U3 IN1", "→ U1 pin 15", ""),
@@ -272,7 +275,7 @@ def checklist_body():
     h += ["<li>%s</li>" % E(t) for t in FINAL]
     h.append("</ol></div>")
     h.append('</div><div class="foot">CareCarousel (PIC16F887) · breadboard wiring · '
-             "page 2 of 2 · matches src/carecarousel.asm</div></div>")
+             "page 2 of 2 · matches src/c/ (C version) · rev C</div></div>")
     return "\n".join(h)
 
 
