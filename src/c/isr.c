@@ -20,8 +20,7 @@ volatile uint8_t  rx_buf[16];
 volatile uint8_t  rx_head, rx_tail;
 volatile uint16_t steps;
 volatile bool     homing, home_ok, motor_done;
-volatile bool     ir_window, ir_blocked;
-volatile uint8_t  ir_run, ir_count, ir_ticks;
+volatile bool     ir_window, ir_seen;
 volatile bool     tick_10ms, btn_short, btn_help;
 volatile uint8_t  srv_frames;
 volatile uint16_t srv_pulse;
@@ -81,32 +80,11 @@ void __interrupt() isr(void)
     if (PIR1bits.TMR2IF) {
         PIR1bits.TMR2IF = 0;
 
-        /* IR pill sensor: count pills while the dispense window is open.
-           A pill starts after IR_ON_N blocked samples and ends after
-           IR_OFF_N clear ones, so one pill is never counted twice. */
-        if (ir_window) {
-            if (!ir_blocked) {
-                if (IR_IN == 0) {               /* beam blocked */
-                    if (++ir_run >= IR_ON_N) {
-                        ir_blocked = true;      /* a pill has arrived */
-                        ir_count++;
-                        ir_run = 0;
-                    }
-                } else {
-                    ir_run = 0;
-                }
-            } else {
-                ir_ticks++;                     /* blocked time, 2 ms ticks */
-                if (IR_IN != 0) {               /* beam clear again */
-                    if (++ir_run >= IR_OFF_N) {
-                        ir_blocked = false;     /* the pill has passed */
-                        ir_run = 0;
-                    }
-                } else {
-                    ir_run = 0;
-                }
-            }
-        }
+        /* IR pill sensor, at the bottom where the pills land: while the
+           dispense window is open, any blocked sample means the pills
+           fell. No counting. */
+        if (ir_window && IR_IN == 0)
+            ir_seen = true;
 
         /* 10 ms tick for the main loop, and button timing */
         if (--div5 == 0) {

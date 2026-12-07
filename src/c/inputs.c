@@ -159,7 +159,7 @@ void lid_poll(void)
    Timer0 counts 1 us steps (its prescaler belongs to the watchdog) and
    times each high pulse. The bits are only microseconds apart, so the
    interrupt is off for the 5 ms the reading takes. That is why it waits
-   while the motor turns, a servo pulse is due or pills are being counted:
+   while the motor turns, a servo pulse is due or the IR sensor is watched:
    those need the interrupt. The cost: up to 2 lost Timer2 ticks (4 ms of
    clock) per reading, and a PC command typed at that moment may be lost. */
 bool temp_ok;                       /* temp_c holds a good reading */

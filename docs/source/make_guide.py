@@ -230,14 +230,14 @@ def fig_day():
     s.append(svg_lcd(xs[0], y, "NEXT DOSE 08:00", "NOW 07:41  T 24C"))
     s.append(svg_lcd(xs[1], y, "TAP YOUR CARD", "FOR YOUR PILLS"))
     s.append(svg_lcd(xs[2], y, "DISPENSING...", "PLEASE WAIT"))
-    s.append(svg_lcd(xs[3], y, "TAKE YOUR PILLS", "COUNTED 03 OF 03"))
+    s.append(svg_lcd(xs[3], y, "TAKE YOUR PILLS", "PILLS DISPENSED"))
     caps = (("Idle", ""), ("Dose due", "green LED blinks, hum each minute"),
-            ("Dispensing", "1/8 turn, then 3 s of counting"), ("Done", "shown for 2.5 s"))
+            ("Dispensing", "1/8 turn, then 3 s IR check"), ("Done", "shown for 2.5 s"))
     for x, (a, b) in zip(xs, caps):
         s.append('<text x="%d" y="%d" class="t" text-anchor="middle" font-weight="600">%s</text>' % (x + 63, y + 56, a))
         if b:
             s.append('<text x="%d" y="%d" class="ts" text-anchor="middle">%s</text>' % (x + 63, y + 70, b))
-    for i, lab in enumerate(("08:00", "user taps card", "pills counted")):
+    for i, lab in enumerate(("08:00", "user taps card", "pills seen")):
         x1, x2 = xs[i] + 126, xs[i + 1]
         s.append(arrow("M%d,%d L%d,%d" % (x1 + 2, y + 20, x2 - 3, y + 20)))
         s.append('<text x="%d" y="%d" class="ts" text-anchor="middle">%s</text>' % ((x1 + x2) // 2, y + 13, lab))
@@ -269,14 +269,14 @@ def page():
     a('<p class="lead">CareCarousel is a once-a-day pill dispenser. A carer loads up to seven doses '
       "into a turning carousel and locks the lid. At the dose time the device hums and blinks "
       "green. The user taps their card, the carousel turns one step, and the pills drop down a "
-      "chute past an infrared sensor that counts them. A PC on the serial port receives a log of "
+      "chute past an infrared sensor at the bottom that checks they fell. A PC on the serial port receives a log of "
       "everything and can change the settings.</p>")
     a(table(["Key facts", ""], [
         ["Firmware", "%s, built 5 December 2026 from the C source in %s. Never program %s "
                      "into the board."
          % (c("hex/carecarousel_c.hex"), c("src/c/"), c("hex/carecarousel_c_sim.hex"))],
         ["Default PIN", c("1234")],
-        ["Dose", "08:00, 3 pills, once a day. The dose window is open for 30 minutes."],
+        ["Dose", "08:00, once a day. The dose window is open for 30 minutes."],
         ["Clock", "No clock chip. After every start the time is unknown and no dose is given "
                   "until the PC sets the clock with %s." % c("T,hhmmss,d")],
         ["Carousel", "7 compartments (one dose each) and a blank position that covers the drop "
@@ -285,7 +285,7 @@ def page():
                   "as the white card and blue tag sold with the RC522 reader."],
         ["Lid", "Locked by the servo. No lid switch: U1 pin 7 (RA5) is wired to the – rail."],
         ["PC link", "9600 baud, 8N1, no flow control. Needed to set the clock, to add the user's "
-                    "card and to change the PIN, dose time and pill count."],
+                    "card and to change the PIN and dose time."],
     ], ["22%", "78%"]))
     a("<h3>Contents</h3>")
     a('<ol class="toc">' + "".join("<li>%s</li>" % t for t in (
@@ -311,7 +311,7 @@ def page():
         ["M1 stepper + U3 ULN2003", "RC0–RC3 (15–18)", "Turns the carousel. Its coil also "
                                                        "makes the alarm hum."],
         ["SW3 home switch", "RB5 (38)", "Closes when the carousel is at home."],
-        ["U4 IR sensor", "RA4 (6)", "Counts the pills falling down the chute."],
+        ["U4 IR sensor", "RA4 (6)", "Checks that the pills fell (no counting)."],
         ["M2 servo", "RC4 (23) through R6", "Lid latch: locks and unlocks the lid."],
         ["U2 DHT11", "RA0 (2), with R13 10 kΩ to +5 V", "Measures the storage temperature."],
         ["SW2 big button", "RB0 (33)", "Short press: next dose time. Hold for 2.5 s: HELP."],
@@ -339,7 +339,7 @@ def page():
       "<li>The board restarts. If nothing happens, press SW1 or unplug the PICkit.</li>"
       "</ol>" % c("hex/carecarousel_c.hex"))
     a(box("note", "<p><b>Programming erases the PIC's EEPROM.</b> The cards, PIN, dose time and "
-                  "pill count go back to their defaults (log %s), so set up the carer card "
+                  "slot go back to their defaults (log %s), so set up the carer card "
                   "again (section 4).</p>" % c("EEPROM,DEFAULTS")))
     a(box("warn", "<p><b>Never program %s.</b> In that build, anyone with a serial cable can "
                   "“tap” the carer card. It is only for SimulIDE.</p>" % c("carecarousel_c_sim.hex")))
@@ -398,16 +398,16 @@ def page():
       "<li>Log in: tap the carer card, type <b>1 2 3 4</b> and press <b>#</b>. The menu shows %s.</li>"
       "<li>Add the user's card (needs the PC): send %s. The screen shows %s. Tap the user's "
       "card. The log shows %s.</li>"
-      "<li>Optional, from the PC: %s (dose time), %s (pills per dose), %s (new PIN).</li>"
+      "<li>Optional, from the PC: %s (dose time), %s (new PIN).</li>"
       "<li>Load the carousel (7.4).</li>"
       "<li>Shut the lid and press <b>D</b>. The lid locks and the screen shows %s.</li>"
       "</ol>" % (lcdi("SETUP: TAP THE", "CARER CARD"), lcdi("CARER CARD SAVED", "PIN IS 1234"),
                  lcdi("SET THE CLOCK", "FROM THE PC"), c("T,075500,1"), c("TIME,MON,0755"),
                  lcdi("REFILL NEEDED", "CARER INFORMED"),
                  lcdi("1 OPEN LID", "2 REFILL  D EXIT"), c("LU"), lcdi("TAP THE NEW CARD", ""),
-                 c("CARD,SAVED,U"), c("D,0800"), c("N,3"), c("P,4821"),
+                 c("CARD,SAVED,U"), c("D,0800"), c("P,4821"),
                  lcdi("NEXT DOSE 08:00", "NOW 07:57  T 23C")))
-    a(box("warn", "<p><b>Without the PC link</b> the board keeps the defaults (08:00, 3 pills, "
+    a(box("warn", "<p><b>Without the PC link</b> the board keeps the defaults (08:00, "
                   "PIN 1234) but cannot set its clock or learn the user's card, so no dose can be "
                   "given. If the PIC doesn't answer the PC, see 13.5.</p>"))
 
@@ -565,14 +565,12 @@ def page():
       "U1 pin 6 (RA4).</li>"
       "<li>It is watched only during a dose: from the moment the carousel starts turning until "
       "3 s after it stops, about 4 s in all.</li>"
-      "<li>The PIC samples it every 2 ms. A pill counts as soon as it blocks the beam, and the "
-      "next pill counts once the beam has been clear for at least 4 ms. Two pills that fall "
-      "together count as one.</li></ul>")
-    a(table(["Pills seen", "Screen", "Log", "Meaning"], [
-        ["as many as expected", lcd("TAKE YOUR PILLS", "COUNTED 03 OF 03"), c("DISP,MON,0800,3,3"),
-         "Normal: counted, then expected."],
-        ["more or fewer, not 0", lcd("TAKE YOUR PILLS", "COUNTED 02 OF 03"), c("DISP,MON,0800,2,3"),
-         "Shown and logged, but not a fault. The carer should check the log."],
+      "<li>It doesn't count. The PIC samples it every 2 ms: if the beam is blocked even "
+      "once, the pills fell. One pill or five gives the same answer, so it can sit at the "
+      "bottom where the pills land.</li></ul>")
+    a(table(["IR sensor", "Screen", "Log", "Meaning"], [
+        ["saw something", lcd("TAKE YOUR PILLS", "PILLS DISPENSED"), c("DISP,MON,0800"),
+         "Normal: the dose fell."],
         ["none", lcd("SEE YOUR CARER", "DOSE PROBLEM"), c("FAULT,EMPTY,MON,0800"),
          "A fault: red LED and alarm. No more doses until a carer logs in and presses D."],
     ], ["16%", "27%", "25%", "32%"]))
@@ -592,8 +590,8 @@ def page():
          "The green LED blinks and the motor gives a short hum, again every minute (log %s). "
          "Tap the card flat on the reader, 1–3 cm away, for about a second." % c("DUE,MON,0800")],
         ["During the dose", lcd("DISPENSING...", "PLEASE WAIT") + "<br>"
-         + lcd("TAKE YOUR PILLS", "COUNTED 03 OF 03"),
-         "The first screen for about 4 s while the carousel turns and the IR sensor counts, then "
+         + lcd("TAKE YOUR PILLS", "PILLS DISPENSED"),
+         "The first screen for about 4 s while the carousel turns and the IR sensor watches, then "
          "the second for 2.5 s. Take the pills from the cup."],
         ["Before the dose time", lcd("NOT YET", "NEXT DOSE 08:00"),
          "Shown when the card is tapped early (log %s)." % c("EARLY,MON,0755")],
@@ -660,7 +658,6 @@ def page():
         [c("F"), "any time", "Fast demo clock on or off: 1 s counts as 1 minute.",
          c("FAST,1") + " / " + c("FAST,0")],
         [c("D,hhmm"), "carer session", "Dose time, e.g. %s." % c("D,0930"), c("OK")],
-        [c("N,n"), "carer session", "Pills per dose, 1 to 9.", c("OK")],
         [c("P,nnnn"), "carer session", "New PIN (5.4).", c("OK")],
         [c("LU") + " / " + c("LC"), "carer session", "The next card tapped is stored as a "
                                                      "user / carer card (5.5).",
@@ -671,8 +668,8 @@ def page():
       "a carer session, so log in first. PC commands don't keep the session open (only LU and LC "
       "do), so press an unused key on the keypad now and then.</p>" % (c("ERR"), c("DENIED")))
     a("<p><b>Status line:</b> %s gives the day and time, the next compartment (0 = not homed, "
-      "8 = empty), the dose time, the pills per dose, the temperature and the lid "
-      "(L locked, U unlocked).</p>" % c("STATUS,MON,0755,1,0800,3,23C,L"))
+      "8 = empty), the dose time, the temperature and the lid "
+      "(L locked, U unlocked).</p>" % c("STATUS,MON,0755,1,0800,23C,L"))
     a('<h3>Log lines</h3>')
     a(table(["Line", "Meaning"], [
         [c("RESET,POWER") + " " + c("MCLR") + " " + c("BROWNOUT") + " " + c("WATCHDOG"),
@@ -694,7 +691,7 @@ def page():
         [c("DUE,MON,0800"), "The dose time was reached."],
         [c("EARLY,MON,0755"), "The user's card was tapped outside the window (too early, or "
                               "already taken)."],
-        [c("DISP,MON,0800,3,3"), "A dose was given: pills counted, pills expected."],
+        [c("DISP,MON,0800"), "A dose was given and the IR sensor saw the pills fall."],
         [c("FAULT,EMPTY,MON,0800"), "A dose was given but no pill crossed the beam."],
         [c("MISSED,MON,0830"), "Nobody tapped within 30 minutes."],
         [c("FAULT,RESET"), "Power was lost while the carousel was turning."],
@@ -718,8 +715,8 @@ def page():
         ("NEXT DOSE 08:00", "TODAY", "After a short press on the big button (TOMORROW once "
                                      "today's dose is done)."),
         ("TAP YOUR CARD", "FOR YOUR PILLS", "The dose is due (9)."),
-        ("DISPENSING...", "PLEASE WAIT", "The carousel is turning and the pills are being counted."),
-        ("TAKE YOUR PILLS", "COUNTED 03 OF 03", "Dose given: pills counted OF pills expected (8)."),
+        ("DISPENSING...", "PLEASE WAIT", "The carousel is turning; the IR sensor watches for the pills."),
+        ("TAKE YOUR PILLS", "PILLS DISPENSED", "Dose given and the pills were seen falling (8)."),
         ("NOT YET", "NEXT DOSE 08:00", "The user's card before the dose time."),
         ("DOSE ALREADY", "TAKEN TODAY", "The user's card after today's dose."),
         ("DOSE MISSED", "CARER INFORMED", "Nobody tapped within 30 minutes."),
@@ -877,11 +874,10 @@ def page():
          "Power was cut while the carousel turned.",
          "Log in, check the compartments and press 2 to re-home. Until a refill, every start "
          "shows this fault again."],
-        ["COUNTED fewer than expected", "Pills fell together, or one stuck.",
-         "A chute narrow enough for single file; the sensor close under the hole; the "
-         "potentiometer."],
-        ["COUNTED more than expected", "A pill bounced, or the sensor sees the wall.",
-         "Turn the potentiometer back; a matt black far wall."],
+        [lcdi("TAKE YOUR PILLS", "PILLS DISPENSED") + " but the cup is empty",
+         "The sensor sees the far wall, or the motor shook it.",
+         "U4's LED must be off with nothing in front of it: turn the potentiometer back; a matt "
+         "black far wall; fix the sensor firmly."],
         [lcdi("NOT YET", "NEXT DOSE 08:00") + " or " + lcdi("DOSE ALREADY", "TAKEN TODAY"),
          "Normal.", "One dose a day, from the dose time until 30 minutes after it."],
     ])
@@ -914,11 +910,10 @@ def page():
       "turn with the lid open.</li>"
       "<li>“CARER INFORMED” means the PC log, the red LED and the hum; nothing is sent "
       "anywhere else.</li>"
-      "<li>The user's card, the PIN, the dose time and the pill count can only be set from the "
-      "PC.</li>"
-      "<li>One dose a day, 7 compartments, 1–9 pills per dose and up to 4 cards.</li>"
-      "<li>The IR sensor counts pills that pass one at a time. It can't see a pill stuck in a "
-      "compartment.</li></ul>" % c("T,hhmmss,d"))
+      "<li>The user's card, the PIN, and the dose time can only be set from the PC.</li>"
+      "<li>One dose a day, 7 compartments and up to 4 cards.</li>"
+      "<li>The IR sensor only checks that something fell, not how many pills. It can't see a "
+      "pill stuck in a compartment.</li></ul>" % c("T,hhmmss,d"))
     return "\n".join(h)
 
 

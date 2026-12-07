@@ -34,10 +34,10 @@ minutes from now".
 temperature: `NEXT DOSE IN` / `01:45 25C LEFT 6`. When a dose is due the LCD shows `TAP YOUR CARD` and the
 green LED blinks for 2 minutes (the dose window). The user taps their card:
 only a registered card works (any other shows `UNKNOWN CARD`). The carousel
-turns one compartment, the IR sensor counts the pills that fall, and the LCD
-shows `TAKE YOUR PILLS` / `COUNTED 02 OF 02`. If the count doesn't match the
-pills per dose, it shows `TOO FEW PILLS` or `TOO MANY PILLS` with the count,
-and the red LED stays on until the caretaker logs in. A tap between doses shows `NOT YET`
+turns one compartment and the pills fall past the IR sensor at the bottom.
+The sensor only checks that something fell (no counting): the LCD shows
+`TAKE YOUR PILLS` / `PILLS DISPENSED`. If nothing passes it, the LCD shows
+`NO PILLS SEEN` and the red LED stays on until the caretaker logs in. A tap between doses shows `NOT YET`
 with the time left, or `DOSE ALREADY TAKEN`. No tap within a window: `DOSE
 MISSED`, and the red LED stays on until the caretaker logs in. The red LED
 also means no pills were seen, or the carousel needs a refill. There is no
@@ -71,7 +71,7 @@ and `#`. The menu (`1ADD 2CLR 3FILL` / `4TIM 5TST 6PIN D`):
 |-----|--------------|
 | `1` | Register a new card: tap it on the reader |
 | `2` | Remove every registered card (`#` to confirm) |
-| `3` | Refill: the carousel turns until the home limit switch (SW3, RB5) closes, so the blank compartment is over the hole. Then `PILLS PER DOSE: 1`: press `1`-`9` to change it (kept after switching off), `#` to go on. Load that many pills in each of compartments 1-6 and press `#` |
+| `3` | Refill: the carousel turns until the home limit switch (SW3, RB5) closes, so the blank compartment is over the hole. Then `LOAD SLOTS 1-6`: load the pills in compartments 1-6 and press `#` |
 | `4` | First dose in how many minutes from now: 1 or 2 digits, then `#`. The next doses follow every 2 minutes |
 | `5` | Sensor test: line 1 shows the IR sensor (`IR CLEAR`/`IR BLOCK`) and the home switch (`HOME OP`/`HOME CL`) live; line 2 reads the DHT11 every 2 s. Any key ends it |
 | `6` | Change the PIN: type the new one, `#`, then again, `#`. Kept after switching off. Forgot it? Programming the PIC again erases it, and the PIN is `1234` again |
@@ -83,7 +83,16 @@ hole. The countdown waits while the carousel is empty. A Timer2 interrupt
 counts the seconds, so the countdown keeps going during motor moves and the
 menu. The registered cards are kept in the PIC's EEPROM (programming the PIC
 erases them); the schedule and the dose count start again at every power-on.
-No lid lock yet, and no reset button (pin 1 is not used as a reset). Same
+**Lid:** the servo on RC4 locks the lid at power-on, unlocks it when the
+caretaker logs in with the PIN (`LID UNLOCKED` / `D = LOCK + EXIT`), and
+locks it again on `D` or after 30 s without a key. There is no lid switch,
+so shut the lid before pressing `D`. The servo runs from the same 5 V rail as the
+PIC (not 3.3 V: hobby servos need 4.8-6 V), so it moves slowly (about 1 s)
+to keep its current low, and the brown-out reset is set to 2.1 V so a small
+dip on the rail doesn't restart the PIC. A 470-1000 µF capacitor across the
+servo's + and − helps further. If the arm goes the wrong way or not
+far enough, change `SRV_LOCK` / `SRV_UNLOCK` (pulse in µs, 1000-2000) in
+the code. No reset button (pin 1 is not used as a reset). Same
 pins as the full version, so the same breadboard runs both.
 
 **Demo (about 8 minutes):** switch on; type `1234#`; `1` and tap the user's
@@ -92,7 +101,7 @@ tap the card for dose 1; tap again for `DOSE ALREADY TAKEN`. Two minutes
 later take dose 2. Let dose 3 pass without a tap: when its window ends it
 shows `DOSE MISSED` and the red LED stays on.
 
-**IR sensor not counting?** Use menu `5`. Covering the sensor must show
+**IR sensor not seeing the pills?** Use menu `5`. Covering the sensor must show
 `IR BLOCK` and light the module's own LED. If the module LED lights but the
 screen stays `IR CLEAR`, check the wire from its OUT pin to RA4 (pin 6). If the
 module LED doesn't light, turn its blue potentiometer until it does with a
@@ -129,14 +138,14 @@ xc8-cc -mcpu=16F887 -O2 -DSIM_CARDS=1 -o carecarousel_basic_sim.hex src/basic/ba
 | Carer              | RFID card + 4-digit PIN | `1` unlock the lid · `2` refill (home the carousel) · `D` done |
 | Anyone             | Big button (RB0)        | Short press: next dose time · hold about 2.5 s: HELP alert  |
 
-During a carer session, the PC sets the dose time, the pill count, the PIN
+During a carer session, the PC sets the dose time, the PIN
 and the cards (see [PC commands](#pc-commands)).
 
 ## Features
 
 - Dose window: the green LED and LCD show DOSE READY for 30 minutes from the set time
 - Stepper carousel (28BYJ-48 / ULN2003), 512 half-steps per slot, driven by a 2 ms Timer2 interrupt
-- IR pill check after each dose: the count is logged and shown (`COUNTED 3 OF 3`); if nothing passes the beam, the device raises an alert and stays locked until a carer logs in
+- IR pill check after each dose (the sensor sits at the bottom where the pills land; it only checks that something fell, no counting): `PILLS DISPENSED`; if nothing passes the beam, the device raises an alert and stays locked until a carer logs in
 - A dose not taken within the window is logged as MISSED
 - Servo lid latch on RC4 (Timer1 + CCP2 pulse); opening the lid without a carer session raises a tamper alert
 - PIN lockout that gets longer after repeated wrong PINs, and survives a reset
@@ -197,7 +206,6 @@ Each command is one line ending in Enter (CR).
 | `S`            | always          | Status line                                |
 | `F`            | always          | Fast demo clock on/off (1 s = 1 min)       |
 | `D,hhmm`       | carer session   | Dose time                                  |
-| `N,n`          | carer session   | Pills per dose (1-9)                       |
 | `P,nnnn`       | carer session   | New PIN                                    |
 | `LU` / `LC`    | carer session   | The next card tapped is a user / carer card |
 | `X`            | carer session   | Remove every card                          |
@@ -293,7 +301,7 @@ type the commands in the table above (`K,C`, `K,U`, `Y,1` ...). In the circuit:
 |------------------------------|-------------------------------------------------------|
 | U5 RFID reader               | none: `K,U` / `K,C` from the terminal                 |
 | U2 (DHT11 on the board)      | LM35 input: dial voltage, 0–0.5 V (0.25 V = 25 °C)    |
-| U4 IR module                 | push button `U4 IR`: each press is one pill           |
+| U4 IR module                 | push button `U4 IR`: press it during a dose = pills fell |
 | SW4 lid switch               | toggle switch, starts closed (lid shut)               |
 | SW3 home switch, SW2 HELP    | push buttons (hold HELP for 2.5 s)                    |
 | PORTB pull-ups               | 10 kΩ resistors, top right (the board uses the PIC's own) |

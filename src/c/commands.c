@@ -5,7 +5,6 @@
  *                    S           status line
  *                    F           fast demo clock on/off (1 s = 1 minute)
  *   carer session:   D,hhmm      dose time
- *                    N,n         pills per dose (1-9)
  *                    P,nnnn      new PIN
  *                    LU / LC     the next card tapped is a user / carer card
  *                    X           remove every card
@@ -52,7 +51,7 @@ static void cmd_time(const uint8_t *line, uint8_t len)
     log_event("TIME");
 }
 
-/* S: STATUS,MON,0741,<slot>,<dose>,<pills>,<temp>C,<lid>
+/* S: STATUS,MON,0741,<slot>,<dose>,<temp>C,<lid>
    (<temp> is -- while the DHT11 has no good reading) */
 static void cmd_status(void)
 {
@@ -63,8 +62,6 @@ static void cmd_status(void)
     tx_ch(',');
     tx_2dig(dose_h);
     tx_2dig(dose_m);
-    tx_ch(',');
-    tx_num(pills);
     tx_ch(',');
 #if !TEMP_LM35
     if (!temp_ok) {                 /* no good DHT11 reading: "--C" */
@@ -93,17 +90,6 @@ static void cmd_dose(const uint8_t *line, uint8_t len)
     ee_write(E_DOSEM, m);
     ee_sum_save();
     dose_to_minutes();
-    reply("OK");
-}
-
-/* N,n */
-static void cmd_pills(const uint8_t *line)
-{
-    uint8_t n = (uint8_t)(line[2] - '1');   /* 0-8 for 1-9 pills */
-    if (n >= 9) { reply("ERR"); return; }
-    pills = (uint8_t)(n + 1);
-    ee_write(E_PILLS, pills);
-    ee_sum_save();
     reply("OK");
 }
 
@@ -153,7 +139,7 @@ void do_command(uint8_t *line, uint8_t len)
         sim_key = line[2];
         return;
 #endif
-    case 'D': case 'N': case 'P': case 'L': case 'X':
+    case 'D': case 'P': case 'L': case 'X':
         if (!session) {             /* from here on: carer session only */
             reply("DENIED");
             return;
@@ -165,7 +151,6 @@ void do_command(uint8_t *line, uint8_t len)
     }
     switch (line[0]) {
     case 'D': cmd_dose(line, len); break;
-    case 'N': cmd_pills(line); break;
     case 'P': cmd_pin(line, len); break;
     case 'L': cmd_learn(line); break;
     default:                        /* 'X' */

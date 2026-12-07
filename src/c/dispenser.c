@@ -8,8 +8,8 @@
  *   IDLE --dose time--> DUE --user card--> MOVE --motor done--> CHECK
  *     ^                  |                                        |
  *     |                  +--30 min, no card: MISSED               |
- *     +-------------------- 3 s later: pills counted <------------+
- *                                 (none counted: FAULT, carer needed)
+ *     +-------------------- 3 s later: pills seen <---------------+
+ *                                 (nothing seen: FAULT, carer needed)
  *
  * The carer states (PIN, MENU, HOME) are in carer.c.
  */
@@ -146,11 +146,8 @@ void start_dispense(void)
 
     CCP1CON = 0;                    /* no hum while stepping */
     t_hum = 0;
-    ir_count = 0;
-    ir_ticks = 0;
-    ir_run = 0;
-    ir_blocked = false;
-    ir_window = true;               /* set last, after the counters */
+    ir_seen = false;
+    ir_window = true;               /* set last, after ir_seen */
     motor_done = false;
     set_steps(SLOT_STEPS);
     lcd_show("DISPENSING...", "PLEASE WAIT");
@@ -179,24 +176,13 @@ static void st_check(void)
     ee_write(E_BUSY, 0);            /* the move is complete */
     ee_sum_save();
 
-    if (ir_count == 0) {            /* nothing passed the beam */
+    if (!ir_seen) {                 /* nothing passed the beam */
         log_event("FAULT,EMPTY");
         enter_fault();
         return;
     }
-    log_text("DISP");               /* DISP,MON,0803,3,3 */
-    log_dt();
-    tx_ch(',');
-    tx_num(ir_count);
-    tx_ch(',');
-    tx_num(pills);
-    log_end();
-    lcd_line(1, "TAKE YOUR PILLS");
-    lcd_goto(2, 0);                 /* "COUNTED 03 OF 03" */
-    lcd_text("COUNTED ");
-    lcd_2dig(ir_count);
-    lcd_text(" OF ");
-    lcd_2dig(pills);
+    log_event("DISP");              /* DISP,MON,0803 */
+    lcd_show("TAKE YOUR PILLS", "PILLS DISPENSED");
     show_msg(S_IDLE);
 }
 

@@ -3,7 +3,7 @@
  *
  * The main loop never waits: each job checks whether it has something
  * to do, does a little, and returns. Anything that must happen on time
- * (motor steps, servo pulses, counting pills, timing the button,
+ * (motor steps, servo pulses, watching the IR sensor, timing the button,
  * receiving serial bytes) happens in the interrupt routine (isr.c).
  */
 #include "carecarousel.h"

@@ -88,8 +88,6 @@ SLOT_HI     EQU 2           ; 512 half-steps per slot = 0x0200
 HOME_HI     EQU 0x10        ; homing: at most one turn = 0x1000
 WINDOW_MIN  EQU 30          ; dose window, minutes
 HELP_TICKS  EQU 250         ; button held 250 x 10 ms = 2.5 s -> HELP
-IR_ON_N     EQU 1           ; blocked samples (2 ms each) start a pill
-IR_OFF_N    EQU 2           ; clear samples end it
 SRV_LOCK    EQU 1000        ; servo pulse 1.0 ms (1 us per Timer1 count)
 SRV_UNLOCK  EQU 2000        ; servo pulse 2.0 ms: calibrate both
 HEAT_C      EQU 30          ; HEAT alert at 30 C, clears below 29 C
@@ -113,7 +111,6 @@ E_MAGIC     EQU 0x00
 E_PIN       EQU 0x01        ; 4 ASCII digits, 0x01-0x04
 E_DOSEH     EQU 0x05
 E_DOSEM     EQU 0x06
-E_PILLS     EQU 0x07
 E_SLOT      EQU 0x08        ; next compartment 1-7, 8 = empty, 0 = not homed
 E_BUSY      EQU 0x09        ; 1 = a dose was moving (write-ahead)
 E_LASTDAY   EQU 0x0A        ; weekday of the last dose, 0xFF = none
@@ -133,7 +130,7 @@ FLAGS       EQU 0x20
  #define F_SECOND   FLAGS,7
 FLAGS2      EQU 0x21
  #define F_IRWIN    FLAGS2,0
- #define F_IRBLK    FLAGS2,1
+ #define F_IRSEEN   FLAGS2,1
  #define F_CLKOK    FLAGS2,2
  #define F_FAST     FLAGS2,3
  #define F_SESSION  FLAGS2,4
@@ -158,9 +155,6 @@ SRV_DIV     EQU 0x28
 SRV_FRAMES  EQU 0x29
 SRV_HI      EQU 0x2A
 SRV_LO      EQU 0x2B
-IR_RUN      EQU 0x2C
-IR_COUNT    EQU 0x2D
-IR_TICKS    EQU 0x2E
 RX_HEAD     EQU 0x2F
 TICK100     EQU 0x30
 SEC         EQU 0x31
@@ -185,7 +179,6 @@ NEXT_STATE  EQU 0x43
 SLOT        EQU 0x44
 DOSE_H      EQU 0x45
 DOSE_M      EQU 0x46
-PILLS       EQU 0x47
 DOSE_MLO    EQU 0x48        ; dose time as minute of the day
 DOSE_MHI    EQU 0x49
 LAST_DAY    EQU 0x4A
@@ -397,33 +390,12 @@ ISR_T2:
     GOTO    ISR_EXIT
     BCF     TMR2IF
 
-    ; IR pill sensor: count pills inside the dispense window
+    ; IR pill sensor, at the bottom where the pills land: in the
+    ; dispense window any blocked sample means the pills fell (no counting)
     BTFSS   F_IRWIN
     GOTO    ISR_IR_DONE
-    BTFSC   F_IRBLK
-    GOTO    ISR_IR_IN
-    BTFSC   IR_IN           ; beam clear: nothing new
-    GOTO    ISR_IR_RESET
-    INCF    IR_RUN,F        ; one more blocked sample
-    MOVLW   IR_ON_N
-    SUBWF   IR_RUN,W        ; C = 1 when IR_RUN >= IR_ON_N
-    BTFSS   CARRY
-    GOTO    ISR_IR_DONE
-    BSF     F_IRBLK         ; a pill has arrived: count it
-    INCF    IR_COUNT,F
-    GOTO    ISR_IR_RESET
-ISR_IR_IN:
-    INCF    IR_TICKS,F      ; blocked time, in 2 ms ticks
-    BTFSS   IR_IN           ; still blocked: keep waiting
-    GOTO    ISR_IR_RESET
-    INCF    IR_RUN,F        ; one more clear sample
-    MOVLW   IR_OFF_N
-    SUBWF   IR_RUN,W
-    BTFSS   CARRY
-    GOTO    ISR_IR_DONE
-    BCF     F_IRBLK         ; the pill has passed
-ISR_IR_RESET:
-    CLRF    IR_RUN
+    BTFSS   IR_IN           ; 0 = beam blocked
+    BSF     F_IRSEEN
 ISR_IR_DONE:
 
     ; 10 ms tick for the main loop, and button timing
@@ -988,11 +960,8 @@ SDP_GO:
     CALL    EE_SUMSAVE
     CLRF    CCP1CON         ; no hum while stepping
     CLRF    T_HUM
-    CLRF    IR_COUNT
-    CLRF    IR_TICKS
-    CLRF    IR_RUN
-    BCF     F_IRBLK
-    BSF     F_IRWIN         ; set last, after the counters
+    BCF     F_IRSEEN
+    BSF     F_IRWIN         ; set last, after F_IRSEEN
     BCF     F_MOVED
     MOVLW   SLOT_HI         ; 512 half-steps
     CALL    SET_STEPS
@@ -1027,36 +996,17 @@ ST_CHECK:
     MOVLW   E_BUSY          ; the move is complete
     CALL    EE_WRITE
     CALL    EE_SUMSAVE
-    MOVF    IR_COUNT,F
-    BTFSS   ZERO
+    BTFSC   F_IRSEEN
     GOTO    SC_OK
     LOG     S_FAULTEMPTY    ; nothing passed the beam
     CALL    LOG_DT
     CALL    LOG_END
     GOTO    ENTER_FAULT
 SC_OK:
-    LOG     S_DISPL         ; DISP,MON,0803,3,3
+    LOG     S_DISPL         ; DISP,MON,0803
     CALL    LOG_DT
-    MOVLW   ','
-    CALL    TX_CH
-    MOVF    IR_COUNT,W
-    CALL    TX_NUM
-    MOVLW   ','
-    CALL    TX_CH
-    MOVF    PILLS,W
-    CALL    TX_NUM
     CALL    LOG_END
-    SETSTR  S_TAKEPILLS
-    CALL    LCD_LINE1
-    CALL    LCD_LIN2        ; "COUNTED 3 OF 3  "
-    SETSTR  S_COUNTED
-    CALL    LCD_STR
-    MOVF    IR_COUNT,W
-    CALL    LCD_2DIG
-    SETSTR  S_OF
-    CALL    LCD_STR
-    MOVF    PILLS,W
-    CALL    LCD_2DIG
+    SHOW    S_TAKEPILLS, S_PILLSDISP
     MOVLW   S_IDLE
     GOTO    SHOW_MSG
 
@@ -1581,7 +1531,6 @@ CL_FULL:
 ;                    S           status line
 ;                    F           fast demo clock on/off (1 s = 1 min)
 ;   carer session:   D,hhmm      dose time
-;                    N,n         pills per dose (1-9)
 ;                    P,nnnn      new PIN
 ;                    LU / LC     the next card tapped is a user / carer
 ;                    X           remove every card
@@ -2595,10 +2544,6 @@ DO_CMD:
     BTFSC   ZERO
     GOTO    CMD_D & 0x7FF
     MOVF    KEY,W
-    XORLW   'N'
-    BTFSC   ZERO
-    GOTO    CMD_N & 0x7FF
-    MOVF    KEY,W
     XORLW   'P'
     BTFSC   ZERO
     GOTO    CMD_P & 0x7FF
@@ -2679,7 +2624,7 @@ CMD_T:                      ; T,hhmmss,d
     CALLP0    LOG_END
     RETURN
 
-CMD_S:                      ; STATUS,MON,0741,<slot>,<dose>,<pills>,<temp>C,<lid>
+CMD_S:                      ; STATUS,MON,0741,<slot>,<dose>,<temp>C,<lid>
     FLOG     S_STATUSL
     CALLP0    LOG_DT
     MOVLW   ','
@@ -2692,10 +2637,6 @@ CMD_S:                      ; STATUS,MON,0741,<slot>,<dose>,<pills>,<temp>C,<lid
     CALLP0    TX_2DIG
     MOVF    DOSE_M,W
     CALLP0    TX_2DIG
-    MOVLW   ','
-    CALLP0    TX_CH
-    MOVF    PILLS,W
-    CALLP0    TX_NUM
     MOVLW   ','
     CALLP0    TX_CH
     MOVF    TEMP_C,W
@@ -2775,25 +2716,6 @@ CMD_D:                      ; D,hhmm (carer session)
     CALLP0    EE_WRITE
     CALLP0    EE_SUMSAVE
     CALLP0    DOSE_TO_M
-    GOTO    CMD_OK & 0x7FF
-
-CMD_N:                      ; N,n (carer session)
-    BTFSS   F_SESSION
-    GOTO    CMD_DENIED & 0x7FF
-    MOVLW   2
-    CALL    LINE_AT & 0x7FF
-    ADDLW   -'1'            ; 0-8 for 1-9 pills
-    MOVWF   TMP
-    MOVLW   9
-    SUBWF   TMP,W
-    BTFSC   CARRY
-    GOTO    CMD_ERR & 0x7FF
-    INCF    TMP,W
-    MOVWF   PILLS
-    MOVWF   EE_VAL
-    MOVLW   E_PILLS
-    CALLP0    EE_WRITE
-    CALLP0    EE_SUMSAVE
     GOTO    CMD_OK & 0x7FF
 
 CMD_P:                      ; P,nnnn (carer session)
@@ -2885,7 +2807,7 @@ EL_DEFAULTS:                ; safe defaults: not homed, so no dose moves
     FEE_PUT  E_PIN+3, '4'
     FEE_PUT  E_DOSEH, 8
     FEE_PUT  E_DOSEM, 0
-    FEE_PUT  E_PILLS, 3
+    FEE_PUT  0x07, 0            ; unused
     FEE_PUT  E_SLOT, 0
     FEE_PUT  E_BUSY, 0
     FEE_PUT  E_LASTDAY, 0xFF
@@ -2905,9 +2827,6 @@ EL_READ:
     MOVLW   E_DOSEM
     CALLP0    EE_READ
     MOVWF   DOSE_M
-    MOVLW   E_PILLS
-    CALLP0    EE_READ
-    MOVWF   PILLS
     MOVLW   E_SLOT
     CALLP0    EE_READ
     MOVWF   SLOT
@@ -3331,21 +3250,22 @@ S_TAKEPILLS:            ; "TAKE YOUR PILLS"
     RETLW   'L'
     RETLW   'S'
     RETLW   0
-S_COUNTED:              ; "COUNTED "
-    RETLW   'C'
-    RETLW   'O'
-    RETLW   'U'
+S_PILLSDISP:            ; "PILLS DISPENSED"
+    RETLW   'P'
+    RETLW   'I'
+    RETLW   'L'
+    RETLW   'L'
+    RETLW   'S'
+    RETLW   ' '
+    RETLW   'D'
+    RETLW   'I'
+    RETLW   'S'
+    RETLW   'P'
+    RETLW   'E'
     RETLW   'N'
-    RETLW   'T'
+    RETLW   'S'
     RETLW   'E'
     RETLW   'D'
-    RETLW   ' '
-    RETLW   0
-S_OF:                   ; " OF "
-    RETLW   ' '
-    RETLW   'O'
-    RETLW   'F'
-    RETLW   ' '
     RETLW   0
 S_SEECARER:             ; "SEE YOUR CARER"
     RETLW   'S'

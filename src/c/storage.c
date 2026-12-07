@@ -11,7 +11,7 @@
 #include "carecarousel.h"
 
 /* Settings in RAM (copies of the EEPROM bytes) */
-uint8_t dose_h, dose_m, pills, slot, last_day, lock_level;
+uint8_t dose_h, dose_m, slot, last_day, lock_level;
 uint16_t dose_minute;               /* dose time as minute of the day */
 
 uint8_t ee_read(uint8_t addr)
@@ -71,7 +71,7 @@ void settings_load(void)
         ee_write(E_PIN + 3, '4');
         ee_write(E_DOSEH, 8);
         ee_write(E_DOSEM, 0);
-        ee_write(E_PILLS, 3);
+        ee_write(0x07, 0);          /* unused */
         ee_write(E_SLOT, 0);
         ee_write(E_BUSY, 0);
         ee_write(E_LASTDAY, 0xFF);
@@ -87,7 +87,6 @@ void settings_load(void)
     }
     dose_h = ee_read(E_DOSEH);
     dose_m = ee_read(E_DOSEM);
-    pills = ee_read(E_PILLS);
     slot = ee_read(E_SLOT);
     last_day = ee_read(E_LASTDAY);
     lock_level = ee_read(E_LOCKLVL);

@@ -11,7 +11,7 @@
  * Files (each one is one part of the system):
  *   main.c        configuration bits, start-up, register set-up, main loop
  *   isr.c         the interrupt routine: Timer2 tick, stepper, servo pulse,
- *                 IR pill counting, button timing, serial receive
+ *                 IR pill check, button timing, serial receive
  *   timebase.c    10 ms jobs, the clock, the LEDs, once-a-second jobs
  *   dispenser.c   the dose state machine (due, dispense, check, missed)
  *   carer.c       carer PIN, lockout, menu, homing (refill)
@@ -71,8 +71,6 @@
 #define HOME_STEPS  4096u   /* homing gives up after one full turn */
 #define WINDOW_MIN  30      /* dose window, minutes */
 #define HELP_TICKS  250     /* button held 250 x 10 ms = 2.5 s -> HELP */
-#define IR_ON_N     1       /* blocked 2 ms samples that start a pill */
-#define IR_OFF_N    2       /* clear samples that end it */
 #define SRV_LOCK    1000u   /* servo pulse in us (1 Timer1 count = 1 us); */
 #define SRV_UNLOCK  2000u   /*   calibrate both on the real latch */
 #define HEAT_C      30      /* HEAT alert at 30 C, clears below 29 C */
@@ -99,7 +97,7 @@ enum {
 #define E_PIN       0x01    /* 4 ASCII digits, 0x01-0x04 */
 #define E_DOSEH     0x05
 #define E_DOSEM     0x06
-#define E_PILLS     0x07
+                            /* 0x07 unused */
 #define E_SLOT      0x08    /* next compartment 1-7, 8 = empty, 0 = not homed */
 #define E_BUSY      0x09    /* 1 = a dose was moving (write-ahead flag) */
 #define E_LASTDAY   0x0A    /* weekday of the last dose, 0xFF = none */
@@ -122,11 +120,8 @@ extern volatile uint16_t steps;         /* half-steps still to move */
 extern volatile bool     homing;        /* stop at the home switch */
 extern volatile bool     home_ok;       /* the home switch was found */
 extern volatile bool     motor_done;    /* a move has ended */
-extern volatile bool     ir_window;     /* count pills now */
-extern volatile bool     ir_blocked;    /* a pill is in the beam */
-extern volatile uint8_t  ir_run;        /* equal samples in a row */
-extern volatile uint8_t  ir_count;      /* pills counted */
-extern volatile uint8_t  ir_ticks;      /* time the beam was blocked */
+extern volatile bool     ir_window;     /* watch the IR sensor now */
+extern volatile bool     ir_seen;       /* something fell past it */
 extern volatile bool     tick_10ms;     /* set every 10 ms */
 extern volatile bool     btn_short;     /* short press seen */
 extern volatile bool     btn_help;      /* long press (HELP) seen */
@@ -157,7 +152,7 @@ extern uint8_t t_dht;                   /* DHT11 start pulse, 10 ms steps */
 extern uint8_t t_key, t_msg, t_card, t_hum, t_ir, t_same, t_liddb, t_sess;
 extern uint16_t t_lock;
 /* settings (storage.c), copied from EEPROM */
-extern uint8_t dose_h, dose_m, pills, slot, last_day, lock_level;
+extern uint8_t dose_h, dose_m, slot, last_day, lock_level;
 extern uint16_t dose_minute;            /* dose time as minute of the day */
 /* cards (cards.c) */
 extern uint8_t uid[5];                  /* last card read: 4 bytes + check */
