@@ -31,7 +31,7 @@ code). The caretaker can restart the count with menu `4`: "first dose in N
 minutes from now".
 
 **The user.** Between doses the LCD counts down and shows the storage
-temperature: `NEXT DOSE IN` / `01:45 25C LEFT 6`. When a dose is due the LCD shows `TAP YOUR CARD` and the
+temperature: `NEXT DOSE IN` / `01:45 25C LEFT 5`. When a dose is due the LCD shows `TAP YOUR CARD` and the
 green LED blinks for 2 minutes (the dose window). The user taps their card:
 only a registered card works (any other shows `UNKNOWN CARD`). The carousel
 turns one compartment and the pills fall past the IR sensor at the bottom.
@@ -50,10 +50,18 @@ the caretaker logs in with the PIN. A short press shows `FOR HELP, HOLD` /
 shows first. In the simulation a short press of SW2 is the card tap (counted
 when you let go), and holding it 2 s is HELP.
 
-**The carousel** has 7 compartments: the blank one (over the drop hole at home)
-and 6 for pills, so a refill gives 6 doses (`COMPARTMENTS` in the code). One
-turn of the 28BYJ-48 is 4096 half-steps, which doesn't divide by 7, so each
-move is 585 or 586 steps and 7 moves make exactly one turn.
+**The carousel** has 6 compartments: the blank one and 5 for pills, so a
+refill gives 5 doses (`COMPARTMENTS` in the code). There is **no home
+switch**: the PIC remembers which compartment is over the drop hole (slot 0 =
+the blank) and keeps it in the EEPROM, so it survives switching off. The
+motor always turns the same way, **anticlockwise** (`CCW` in the code: if
+yours turns clockwise, set it to 0). One turn of the 28BYJ-48 is 4096
+half-steps, which doesn't divide by 6, so each move is 682 or 683 steps and 6
+moves make exactly one turn.
+
+**After programming the PIC** (which erases the EEPROM) it assumes the blank
+compartment is over the hole: turn the carousel there by hand before the
+first refill.
 
 **Temperature.** A DHT11 on RA0 is read every 5 seconds. The 3-pin DHT11
 board (`+`, `OUT`, `−`) has its pull-up on it: `OUT` straight to RA0 (pin 2).
@@ -71,18 +79,17 @@ and `#`. The menu (`1ADD 2CLR 3FILL` / `4TIM 5TST 6PIN D`):
 |-----|--------------|
 | `1` | Register a new card: tap it on the reader |
 | `2` | Remove every registered card (`#` to confirm) |
-| `3` | Refill: the carousel turns until the home limit switch (SW3, RB5) closes, so the blank compartment is over the hole. Then `LOAD SLOTS 1-6`: load the pills in compartments 1-6 and press `#` |
+| `3` | Refill: the carousel turns on anticlockwise (`TURNING TO THE START...`) until the blank compartment is back over the hole; pills still left fall into the cup. Then `LOAD SLOTS 1-5`: load compartments 1-5 in order (slot 1 is the next one anticlockwise) and press `#` |
 | `4` | First dose in how many minutes from now: 1 or 2 digits, then `#`. The next doses follow every 2 minutes |
-| `5` | Sensor test: line 1 shows the IR sensor (`IR CLEAR`/`IR BLOCK`) and the home switch (`HOME OP`/`HOME CL`) live; line 2 reads the DHT11 every 2 s. Any key ends it |
+| `5` | Sensor test: line 1 shows the IR sensor (`IR CLEAR`/`IR BLOCK`) live and the compartment over the hole (`SLOT 0` = the blank); line 2 reads the DHT11 every 2 s. Any key ends it |
 | `6` | Change the PIN: type the new one, `#`, then again, `#`. Kept after switching off. Forgot it? Programming the PIC again erases it, and the PIN is `1234` again |
 | `D` | Done (30 s without a key also ends it) |
 
-At power-on the screen shows `REFILL NEEDED`: the PIC doesn't know where the
-carousel is, and turning it to home would drop any pills it passes over the
-hole. The countdown waits while the carousel is empty. A Timer2 interrupt
+Until the first refill the screen shows `REFILL NEEDED`. The countdown waits while the carousel is empty. A Timer2 interrupt
 counts the seconds, so the countdown keeps going during motor moves and the
-menu. The registered cards are kept in the PIC's EEPROM (programming the PIC
-erases them); the schedule and the dose count start again at every power-on.
+menu. The registered cards, the PIN, the compartment over the hole and the doses
+left are kept in the PIC's EEPROM (programming the PIC erases them); after
+switching on, the doses left carry on and the first dose comes 1 minute later.
 **Lid:** the servo on RC4 locks the lid at power-on, unlocks it when the
 caretaker logs in with the PIN (`LID UNLOCKED` / `D = LOCK + EXIT`), and
 locks it again on `D` or after 30 s without a key. There is no lid switch,
@@ -91,12 +98,12 @@ PIC (not 3.3 V: hobby servos need 4.8-6 V), so it moves slowly (about 1 s)
 to keep its current low, and the brown-out reset is set to 2.1 V so a small
 dip on the rail doesn't restart the PIC. A 470-1000 µF capacitor across the
 servo's + and − helps further. If the arm goes the wrong way or not
-far enough, change `SRV_LOCK` / `SRV_UNLOCK` (pulse in µs, 1000-2000) in
+far enough, change `SRV_LOCK` (2000) / `SRV_UNLOCK` (2500, about 45° to the left; each 100 µs is about 9°, servo range 500-2500) in
 the code. No reset button (pin 1 is not used as a reset). Same
 pins as the full version, so the same breadboard runs both.
 
 **Demo (about 8 minutes):** switch on; type `1234#`; `1` and tap the user's
-card; `3`, wait for homing, `#`; `D`. One minute later the green LED blinks:
+card; `3`, load slots 1-5, `#`; `D`. One minute later the green LED blinks:
 tap the card for dose 1; tap again for `DOSE ALREADY TAKEN`. Two minutes
 later take dose 2. Let dose 3 pass without a tap: when its window ends it
 shows `DOSE MISSED` and the red LED stays on.

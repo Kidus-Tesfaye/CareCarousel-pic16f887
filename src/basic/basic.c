@@ -9,20 +9,23 @@
  *
  * The user:
  *   1. Between doses the LCD counts down and shows the storage
- *      temperature: NEXT DOSE IN / 01:45 25C LEFT 6.
+ *      temperature: NEXT DOSE IN / 01:45 25C LEFT 5.
  *   2. When a dose is due the LCD says TAP YOUR CARD and the green LED
  *      blinks, for WINDOW_MIN minutes (the dose window).
  *   3. The user taps their card. Only a registered card works; any other
  *      card gets UNKNOWN CARD. Outside a window: NOT YET (with the time
  *      left), or DOSE ALREADY TAKEN.
- *   4. The stepper turns the carousel one compartment (1/7 turn). The
+ *   4. The stepper turns the carousel one compartment (1/6 turn). The
  *      IR sensor sits at the bottom, where the pills land: it only checks
  *      that something fell (it doesn't count).
  *   5. The LCD says TAKE YOUR PILLS / PILLS DISPENSED. If nothing passed
  *      the sensor: NO PILLS SEEN, and the red LED stays on until the
  *      caretaker logs in.
- *   The carousel has 7 compartments: the blank one (over the drop hole at
- *   home) and 6 for pills, so a refill gives 6 doses.
+ *   The carousel has 6 compartments: the blank one and 5 for pills, so a
+ *   refill gives 5 doses. There is no home switch: the PIC remembers which
+ *   compartment is over the drop hole (kept in the EEPROM, so it survives
+ *   switching off) and always turns the same way (anticlockwise), exactly
+ *   1/6 turn per dose.
  *   No tap within a window: DOSE MISSED, and the red LED stays on until
  *   the caretaker logs in. The red LED also means: no pills seen, or the
  *   carousel needs a refill.
@@ -41,26 +44,29 @@
  * 1234, then #) opens the menu (1ADD 2CLR 3FILL / 4TIM 5TST 6PIN D):
  *   1  register a new card (tap it on the reader)
  *   2  remove every registered card
- *   3  refill: the carousel turns to its home position (it stops when the
- *      home limit switch, SW3 on RB5, closes: there the blank compartment
- *      is over the drop hole), the caretaker loads compartments 1-6 and
- *      presses #. 6 doses are then ready.
+ *   3  refill: the carousel turns on (anticlockwise) until the blank
+ *      compartment is over the drop hole again (pills still left fall
+ *      into the cup), the caretaker loads compartments 1-5 in order and
+ *      presses #. 5 doses are then ready.
  *   4  first dose in how many minutes from now (1-99, then #); the next
  *      ones follow every EVERY_MIN minutes
- *   5  sensor test: shows the IR sensor and the home switch live, and
+ *   5  sensor test: shows the IR sensor live and the compartment over
+ *      the hole (SLOT 0 = the blank), and
  *      reads the DHT11 every 2 s: 25C OK, NO REPLY (nothing answers on
  *      RA0), LINE LOW (RA0 held low), BAD BITS or BAD SUM (garbled)
  *   6  change the PIN: the new one twice (4 digits, #). It is kept in the
  *      EEPROM; programming the PIC erases it, and the PIN is 1234 again.
  *   D  done
- * The screen says REFILL NEEDED until the caretaker refills: the PIC
- * doesn't know where the carousel is, and turning it to home could drop
- * pills. The countdown waits while the carousel is empty.
+ * The screen says REFILL NEEDED until the caretaker refills. The
+ * countdown waits while the carousel is empty.
+ * After programming the PIC (which erases the EEPROM) it assumes the blank
+ * compartment is over the hole: turn the carousel there by hand first.
  *
  * Timer2 interrupts every 10 ms and counts the seconds, so the countdown
  * keeps going while the program waits (motor moves, messages, the menu).
- * Registered cards are kept in the data EEPROM; the schedule and the dose
- * count are not (they start again at power-on).
+ * Registered cards, the PIN, the compartment over the hole and the doses
+ * left are kept in the data EEPROM; the schedule is not (after power-on
+ * the first dose comes FIRST_MIN minutes later).
  *
  * Lid: a servo on RC4 holds the lid shut. It locks at power-on, unlocks
  * when the caretaker logs in with the PIN, and locks again when they
@@ -71,7 +77,7 @@
  * Same pins as the full version (src/c/), so the same breadboard works:
  *   RFID reader: chip select RE2, SCK RA6, MOSI RA7, MISO RA3
  *   stepper (ULN2003 IN1-IN4): RC0-RC3     IR sensor: RA4 (0 = pill)
- *   home limit switch: RB5 (0 = at home)  DHT11 data: RA0 (10k pull-up)
+ *   DHT11 data: RA0 (10k pull-up)         (no home switch: RB5 unused)
  *   LCD: RS RE0, E RE1, D4-D7 RD4-RD7      LEDs: green RA1, red RA2
  *   keypad: rows RD0-RD3, columns RB1-RB4 (PORTB pull-ups)
  *   PC log (optional, not needed): RC6 TX, 9600 baud 8N1
@@ -120,7 +126,6 @@
 #define RC_SCK      PORTAbits.RA6
 #define RC_MOSI     PORTAbits.RA7
 #define BUTTON      PORTBbits.RB0   /* big button, 0 = pressed */
-#define HOME_SW     PORTBbits.RB5   /* home limit switch, 0 = at home */
 #define LCD_RS      PORTEbits.RE0
 #define LCD_E       PORTEbits.RE1
 #define RC_NSS      PORTEbits.RE2
@@ -128,17 +133,20 @@
 
 
 /* -------------------------------------------------------- settings */
-#define COMPARTMENTS 7      /* in the carousel: 6 for pills + the blank */
-#define TURN_STEPS  4096u   /* one full turn: homing gives up after this */
-#define DOSES       (COMPARTMENTS - 1)  /* compartments 1-6 hold pills; 0 is the blank */
+#define COMPARTMENTS 6      /* in the carousel: 5 for pills + the blank */
+#define TURN_STEPS  4096u   /* half-steps in one full turn of the carousel */
+#define CCW         1       /* 1 = anticlockwise; if it turns clockwise, make it 0 */
+#define DOSES       (COMPARTMENTS - 1)  /* compartments 1-5 hold pills; 0 is the blank */
 #define WATCH_MS    3000u   /* after the move, wait this long for the pills to land */
-#define SRV_LOCK    1000    /* servo pulse, us: lid locked (calibrate) */
-#define SRV_UNLOCK  2000    /* servo pulse, us: lid free (calibrate) */
+#define SRV_LOCK    2000    /* servo pulse, us: lid locked */
+#define SRV_UNLOCK  2500    /* servo pulse, us: lid free, opens to the left (500 us = about 45 deg; 2500 is the servo end) */
 #define HELP_HOLD   20      /* hold the big button 20 x 100 ms = 2 s for HELP */
 #define MAX_CARDS   4       /* registered user cards */
 #define E_CARDS     0x10    /* EEPROM: 4 entries x 5 bytes (1 = in use, 4 ID bytes) */
 #define E_PIN       0x01    /* EEPROM: the PIN, 4 digits (0x01-0x04) ... */
 #define E_PIN_OK    0x05    /* ... valid when this byte is 0xA5 */
+#define E_POS       0x06    /* EEPROM: compartment over the hole, 0-5 */
+#define E_DOSES     0x07    /* EEPROM: doses left, 0-5 */
 #define FIRST_MIN   1       /* first dose this many minutes after the refill */
 #define EVERY_MIN   2       /* then a dose every 2 minutes (demo; 1-99) */
 #define WINDOW_MIN  2       /* each dose window, minutes (at most EVERY_MIN) */
@@ -147,6 +155,7 @@
 #define COLD_C      15      /* too cold at 15 C or less (messages say 15) */
 
 static uint8_t doses_left;          /* 0 until the caretaker refills */
+static uint8_t pos;                 /* compartment over the hole: 0 = the blank */
 static uint8_t uid[5];              /* the card just read: 4 ID bytes + check */
 static bool alert;                  /* red LED until the caretaker logs in */
 static bool help;                   /* HELP called: until the caretaker logs in */
@@ -600,23 +609,34 @@ static bool seen;                   /* the IR sensor saw something fall */
 /* One half-step forward (the caller waits 2 ms before the next) */
 static void step(void)
 {
+#if CCW
+    phase = (phase + 7) & 0x07;     /* backwards through the pattern */
+#else
     phase = (phase + 1) & 0x07;
+#endif
     PORTC = (uint8_t)((PORTC & 0xF0) | HALF_STEP[phase]);
 }
 
-/* Turn until the home switch closes, at most one full turn (about 8 s).
-   Returns false if the switch never closed. */
-static bool go_home(void)
+/* Turn one compartment on, always the same way. 4096 half-steps don't
+   divide by 6, so each move goes to where the next compartment starts:
+   682 or 683 steps, and 6 moves make exactly one turn. The new position
+   is saved first, so a power cut during the move can never give the same
+   compartment twice. Calls ir_sample() every 2 ms if "watch" is set. */
+static void ir_sample(void);
+static void move_one(bool watch)
 {
-    lcd_show("HOMING...", "PLEASE WAIT");
-    for (uint16_t i = 0; i < TURN_STEPS; i++) {
-        if (HOME_SW == 0)           /* at home: stop here */
-            break;
+    uint8_t at = pos;
+    pos = (uint8_t)((pos + 1) % COMPARTMENTS);
+    ee_write(E_POS, pos);
+    uint16_t n = (uint16_t)(TURN_STEPS * (at + 1u) / COMPARTMENTS) -
+                 (uint16_t)(TURN_STEPS * at / COMPARTMENTS);
+    for (uint16_t i = 0; i < n; i++) {              /* about 1.2 s */
         step();
         __delay_ms(2);
+        if (watch)
+            ir_sample();
     }
-    PORTC &= 0xF0;                  /* coils off */
-    return HOME_SW == 0;
+    PORTC &= 0xF0;                  /* coils off: the motor rests */
 }
 
 /* Called every 2 ms: any blocked sample means the pills fell.
@@ -644,22 +664,13 @@ static bool dispense(void)
     lcd_show("DISPENSING...", "PLEASE WAIT");
     seen = false;
 
-    /* 4096 half-steps don't divide by 7, so each move goes to where the
-       next compartment starts: 585 or 586 steps, and 7 moves = 4096 */
-    uint8_t at = (uint8_t)(DOSES - doses_left);     /* 0 = the blank, at home */
-    uint16_t n = (uint16_t)(TURN_STEPS * (at + 1u) / COMPARTMENTS) -
-                 (uint16_t)(TURN_STEPS * at / COMPARTMENTS);
-    for (uint16_t i = 0; i < n; i++) {              /* about 1.2 s */
-        step();
-        __delay_ms(2);
-        ir_sample();
-    }
-    PORTC &= 0xF0;                  /* coils off: the motor rests */
+    move_one(true);                 /* saves the new position first */
+    doses_left--;
+    ee_write(E_DOSES, doses_left);
     for (uint16_t i = 0; i < WATCH_MS / 2 && !seen; i++) {  /* still falling */
         __delay_ms(2);
         ir_sample();
     }
-    doses_left--;
 
     if (seen) {
         tx_text("DISP,OK");
@@ -690,7 +701,7 @@ static void show_ready(void)
     } else if (doses_left == 0) {   /* empty, or not refilled since power-on */
         lcd_show("REFILL NEEDED", "CARER: PIN, 3");
     } else {
-        lcd_show("NEXT DOSE IN", "      --C LEFT");  /* "01:45 25C LEFT 6" */
+        lcd_show("NEXT DOSE IN", "      --C LEFT");  /* "01:45 25C LEFT 5" */
         lcd_time(L2(0), (uint8_t)(to_next / 60), (uint8_t)(to_next % 60));
         if (temp_ok)
             lcd_num(L2(6), temp_c);
@@ -880,20 +891,21 @@ static void clear_cards(void)
     message("ALL CARDS", "REMOVED");
 }
 
-/* Menu 3: turn to home, then the caretaker loads compartments 1-6 */
+/* Menu 3: turn on to the blank, then the caretaker loads compartments 1-5 */
 static void refill(void)
 {
     doses_left = 0;
-    if (!go_home()) {               /* switch never closed: position unknown */
-        tx_text("FAULT,HOME");
-        tx_end();
-        message("HOME NOT FOUND", "CHECK SW3 SWITCH");
-        return;
+    ee_write(E_DOSES, 0);
+    if (pos != 0) {                 /* same direction as always, never back */
+        lcd_show("TURNING TO", "THE START...");
+        while (pos != 0)
+            move_one(false);
     }
-    lcd_show("LOAD SLOTS 1-6", "THEN PRESS #");
+    lcd_show("LOAD SLOTS 1-5", "THEN PRESS #");
     if (wait_key(60000) != '#')
         return;
     doses_left = DOSES;
+    ee_write(E_DOSES, DOSES);
     tx_text("REFILL,OK");
     tx_end();
     lcd_show("REFILL DONE", "  DOSES READY");
@@ -1024,10 +1036,10 @@ static void carer_session(char key)
                     }
                 }
 #endif
-                /* "IR CLEAR HOME OP" / "DHT11: 25C OK" */
-                lcd_show(IR_IN ? (HOME_SW ? "IR CLEAR HOME OP" : "IR CLEAR HOME CL")
-                               : (HOME_SW ? "IR BLOCK HOME OP" : "IR BLOCK HOME CL"),
-                         dht);
+                /* "IR CLEAR SLOT 3" / "DHT11: 25C OK" */
+                lcd_show(IR_IN ? "IR CLEAR SLOT" : "IR BLOCK SLOT", dht);
+                lcd_cmd(L1(14));
+                lcd_data((char)('0' + pos));
                 if (temp_ok && dht[7] == ' ')
                     lcd_num(L2(7), temp_c);
                 if (wait_key(100))
@@ -1107,6 +1119,16 @@ void main(void)
             if (p >= '0' && p <= '9')
                 carer_pin[i] = (char)p;
         }
+    pos = ee_read(E_POS);           /* where the carousel was left */
+    doses_left = ee_read(E_DOSES);
+    if (pos >= COMPARTMENTS || doses_left > DOSES) {    /* new PIC: 0xFF */
+        pos = 0;                    /* blank over the hole (turn it there) */
+        doses_left = 0;
+    } else if (doses_left) {        /* the position decides: a power cut */
+        doses_left = (uint8_t)(DOSES - pos);    /* mid-dose can't repeat it */
+        if (pos == 0)
+            doses_left = DOSES;
+    }
     show_ready();                   /* REFILL NEEDED until the caretaker refills */
 
     bool armed = true;              /* false until the last card is taken away */
