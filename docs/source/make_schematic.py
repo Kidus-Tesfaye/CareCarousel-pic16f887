@@ -278,83 +278,60 @@ def draw():
     pins += [("R", 40 + 56 * i, n, str(40 - i)) for i, n in enumerate(right)]
     u1 = box(PX, PY, PW, 1144, ["U1", "PIC16F887", "40-pin DIP", "(pin 1 is next",
                                 "to the notch)"], pins, stub=32, title_size=21)
-    lflags = ["MCLR", "DHT11", "LED_G", "LED_R", "RFID_MISO", "IR_OUT", "LID_SW",
+    lflags = ["MCLR", "DHT11", "LED_G", "LED_R", "RFID_MISO", "IR_OUT", None,
               "LCD_RS", "LCD_E", "RFID_NSS", None, None, "RFID_MOSI", "RFID_SCK",
               "IN1", "IN2", "IN3", "IN4", "ROW1", "ROW2"]
-    rflags = ["PGD", "PGC", "HOME", "COL4", "COL3", "COL2", "COL1", "HELP_BTN",
-              None, None, "LCD_D7", "LCD_D6", "LCD_D5", "LCD_D4", "RC7_RX",
-              "RC6_TX", None, "SERVO", "ROW4", "ROW3"]
+    rflags = ["PGD", "PGC", None, "COL4", "COL3", "COL2", "COL1", "HELP_BTN",
+              None, None, "LCD_D7", "LCD_D6", "LCD_D5", "LCD_D4", None,
+              None, None, "SERVO", "ROW4", "ROW3"]
     for n, f in zip(left, lflags):
         if f:
             flag(*u1[n], f, "L")
     for n, f in zip(right, rflags):
         if f:
             flag(*u1[n], f, "R")
+    for n in ("RA5", "RB5", "RC5", "RC6/TX", "RC7/RX"):
+        nc(*u1[n])     # not used in the basic version
     # power pins with their decoupling capacitors
     (x, y11), (_, y12) = u1["VDD"], u1["VSS"]
     wire((x, y11), (1200, y11))
     wire((x, y12), (1200, y12))
     supply(1200, y11)
     gnd(1200, y12)
-    cap(1285, y11, y12, "", "", lab=None)
-    text(1302, (y11 + y12) / 2 + 6, "C2 100 nF", 15)
-    dot(1285, y11)
-    dot(1285, y12)
     (x, y32), (_, y31) = u1["VDD "], u1["VSS "]
     wire((x, y32), (1900, y32))
     wire((x, y31), (1900, y31))
     supply(1900, y32)
     gnd(1900, y31)
-    cap(1815, y32, y31, "", "", lab=None)
-    text(1832, (y32 + y31) / 2 + 6, "C3 100 nF", 15)
-    dot(1815, y32)
-    dot(1815, y31)
-    x, y = u1["RC5"]
-    wire((x, y), (1790, y))
-    circle(1800, y, 10)
-    ltext(1820, y + 6, ["TP1", "ISR timing"], 16)
 
     # ---------------------------------------------------------- power
-    heading(80, 80, "Power: 5 V for everything, 3.3 V for the RFID reader only")
-    j1 = box(80, 115, 150, 140, ["J1", "5 V 2 A", "adapter"],
+    heading(80, 80, "Power: 5 V wall supply for everything, 3.3 V buck for the RFID reader only")
+    j1 = box(80, 115, 150, 140, ["J1", "5 V wall", "supply"],
              [("R", 35, "+", ""), ("R", 105, "−", "")], title_at=(140, 160))
-    wire(j1["+"], (330, 150))
-    fuse(330, 430, 150, "F1 PTC 1 A")
-    wire((430, 150), (688, 150))
+    wire(j1["+"], (668, 150))
     wire(j1["−"], (280, 220), (280, 290), (1060, 290))
-    diode(500, 150, 290, "D1", "1N5819")
-    supply(600, 150)
-    cap(650, 150, 290, "C7", "10 µF", polar=True)
-    u6 = box(720, 95, 170, 130, ["U6", "LD1117V33"],
-             [("L", 55, "IN", "3"), ("R", 55, "OUT", "2"), ("B", 85, "GND", "1")],
-             title_at=(805, 120), title_size=16)
+    supply(500, 150)
+    dot(500, 150)
+    u6 = box(700, 95, 230, 130, ["U6 buck", "5 V → 3.3 V"],
+             [("L", 55, "IN+", ""), ("R", 55, "OUT+", ""), ("B", 105, "GND", "")],
+             title_at=(815, 150), title_size=15)
     wire(u6["GND"], (805, 290))
-    wire(u6["OUT"], (1060, 150))
-    cap(960, 150, 290, "C8", "10 µF", polar=True)
+    wire(u6["OUT+"], (1060, 150))
     supply(1060, 150, "+3.3V")
     gnd(1060, 290)
-    for p in [(500, 150), (600, 150), (650, 150), (960, 150), (500, 290),
-              (650, 290), (805, 290), (960, 290)]:
-        dot(*p)
-    ltext(80, 340, ["F1, D1: optional reverse-plug protection.",
-                    "LD1117V33 pins: 1 GND, 2 OUT, 3 IN. Check the pinout of your regulator."],
+    dot(805, 290)
+    ltext(80, 340, ["Set the buck output to 3.3 V before connecting the reader.",
+                    "The servo runs on the 5 V rail, not on the buck output."],
           15, c=GREY)
 
     # ---------------------------------------------------------- reset + ICSP
-    heading(80, 430, "Reset and programming")
+    heading(80, 430, "Programming (no reset button: MCLR is off in the code)")
     j2 = box(520, 450, 560, 80, ["J2 ICSP header (PICkit 3 / 4)"],
              [("B", 50, "VPP", "1"), ("B", 140, "VDD", "2"), ("B", 230, "GND", "3"),
               ("B", 320, "PGD", "4"), ("B", 410, "PGC", "5"), ("B", 500, "LVP", "6")],
              title_at=(800, 482))
-    wire(j2["VPP"], (570, 690), (330, 690))
-    wire((570, 690), (640, 690))
+    wire(j2["VPP"], (570, 690), (640, 690))
     flag(640, 690, "MCLR", "R")
-    resistor(430, 600, 430, 690, "R1", "10 kΩ", lab="left")
-    supply(430, 600)
-    dot(430, 690)
-    dot(570, 690)
-    push_v(330, 690, 790, ["SW1", "RESET"])
-    gnd(330, 790)
     wire(j2["VDD"], (660, 600))
     text(660, 624, "+5V", 18, "middle", RED)
     gnd(*j2["GND"])
@@ -370,13 +347,10 @@ def draw():
              [("L", 30, "VCC", "1"), ("L", 110, "GND", "4"), ("R", 50, "NC", "3"),
               ("R", 110, "DATA", "2")],
              title_at=(322, 945))
-    wire(u2["VCC"], (170, 920))
-    wire(u2["GND"], (170, 1000))
-    cap(170, 920, 1000, "C5", "100 nF", lab="left")
+    wire(u2["VCC"], (200, 920))
+    wire(u2["GND"], (200, 1000))
     supply(200, 920)
-    dot(200, 920)
     gnd(200, 1000)
-    dot(200, 1000)
     nc(*u2["NC"])
     # DATA needs a pull-up to +5 V (R13); 3-pin modules have it built in
     wire(u2["DATA"], (500, 1000))
@@ -415,31 +389,15 @@ def draw():
               ("R", 150, "motor", "")], title_at=(625, 1915))
     for n in ("IN1", "IN2", "IN3", "IN4"):
         flag(*u3[n], n, "L")
-    wire(u3["+"], (635, 1770), (370, 1770))
+    wire(u3["+"], (635, 1770))
     supply(635, 1770)
-    dot(635, 1770)
-    cap(370, 1770, 1830, "C1", "100 µF", polar=True)
-    gnd(370, 1830)
     gnd(*u3["−"])
     wire(u3["motor"], (880, 1970))
     text(830, 1958, "5-wire plug", 14, "middle", GREY)
     box(880, 1910, 190, 120, ["M1", "28BYJ-48", "stepper"], [])
     ltext(80, 2220, ["U3 gets its own + and − wires from J1, so motor current stays",
-                     "off the PIC's wires. IN3 also carries the alarm hum",
-                     "(CCP1 PWM, 500 Hz) while the motor is stopped."], 15, c=GREY)
-
-    # ---------------------------------------------------------- USB-TTL
-    heading(1330, 1770, "PC link")
-    j3 = box(1350, 1800, 260, 200, ["J3", "USB-TTL", "CP2102 /", "CH340"],
-             [("L", 40, "TXD", ""), ("L", 90, "RXD", ""), ("L", 140, "GND", ""),
-              ("L", 190, "5V", "")], title_at=(1520, 1850))
-    flag(*j3["TXD"], "RC7_RX", "L")
-    flag(*j3["RXD"], "RC6_TX", "L")
-    wire(j3["GND"], (1290, 1940))
-    gnd(1290, 1940)
-    nc(*j3["5V"])
-    ltext(1330, 2060, ["9600 baud, 8N1. TXD of the adapter goes to RX of the PIC."],
-          15, c=GREY)
+                     "off the PIC's wires. The carousel only turns anticlockwise;",
+                     "no home switch: the position is kept in the EEPROM."], 15, c=GREY)
 
     # ---------------------------------------------------------- RFID
     dx = 40
@@ -490,23 +448,11 @@ def draw():
     wire((gx, gy), (2290 + dx, gy))
     supply(2290 + dx, py)
     gnd(2290 + dx, gy)
-    cap(2350 + dx, py, gy, "", "", polar=True, lab=None)
-    text(2372 + dx, (py + gy) / 2 + 6, "C6 470 µF", 15)
-    dot(2350 + dx, py)
-    dot(2350 + dx, gy)
-    ly = 1110
-    flag(2010 + dx, ly, "LID_SW", "L")
-    wire((2010 + dx, ly), (2200 + dx, ly))
-    dot(2120 + dx, ly)
-    resistor(2120 + dx, ly - 80, 2120 + dx, ly, "R5", "10 kΩ", lab="left")
-    supply(2120 + dx, ly - 80)
-    toggle(2200 + dx, 2320 + dx, ly, ["SW4 lid switch", "(reed + magnet)"])
-    gnd(2320 + dx, ly)
-    ltext(1960 + dx, 1170, ["Lid shut: the magnet closes SW4, RA5 = 0. A cut wire reads 1",
-                            "(lid open), so a fault sounds the tamper alarm."], 15, c=GREY)
+    ltext(1960 + dx, 1090, ["Locked 2000 µs, unlocked 2500 µs (opens to the left, about 45°).",
+                            "Unlocks at the carer PIN, locks on D and at power-on."], 15, c=GREY)
 
     # ---------------------------------------------------------- inputs
-    heading(1960 + dx, 1250, "IR pill sensor and buttons")
+    heading(1960 + dx, 1250, "IR pill sensor and HELP button")
     u4 = box(2240 + dx, 1270, 200, 120, ["U4 IR module", "(FC-51 type)"],
              [("L", 30, "OUT", ""), ("R", 45, "VCC", ""), ("R", 95, "GND", "")],
              title_at=(2320 + dx, 1335), title_size=17)
@@ -518,23 +464,15 @@ def draw():
     gx, gy = u4["GND"]
     wire((gx, gy), (gx + 36, gy))
     gnd(gx + 36, gy)
-    text(2010 + dx, 1335, "OUT = 0 while a pill", 15, c=GREY)
-    text(2010 + dx, 1355, "passes (check yours)", 15, c=GREY)
-    hy = 1460
-    flag(2010 + dx, hy, "HOME", "L")
-    wire((2010 + dx, hy), (2100 + dx, hy))
-    toggle(2100 + dx, 2220 + dx, hy, ["SW3 home limit switch"])
-    wire((2220 + dx, hy), (2240 + dx, hy))
-    gnd(2240 + dx, hy)
-    by = 1560
+    text(2010 + dx, 1335, "OUT = 0 while pills", 15, c=GREY)
+    text(2010 + dx, 1355, "fall past (VCC on 5 V)", 15, c=GREY)
+    by = 1480
     flag(2010 + dx, by, "HELP_BTN", "L")
+    text(2010 + dx, by + 130, "Hold 2 s = HELP. No resistor: RB0 internal pull-up.", 15, c=GREY)
     wire((2010 + dx, by), (2100 + dx, by))
-    dot(2070 + dx, by)
     push(2100 + dx, 2220 + dx, by, "SW2 HELP (big button)")
     wire((2220 + dx, by), (2240 + dx, by))
     gnd(2240 + dx, by)
-    cap(2070 + dx, by, by + 70, "C4", "100 nF")
-    gnd(2070 + dx, by + 70)
 
     # ---------------------------------------------------------- LCD
     lcd = box(2800, 1290, 220, 480, ["LCD1", "16×2", "HD44780"],
@@ -575,24 +513,22 @@ def draw():
     notes = [
         "• Every +5V symbol goes to the + rail and every",
         "  ground symbol to the − rail.",
-        "• +3.3V (orange) is a separate strip fed by U6.",
-        "  Only the RFID reader uses it. Never put 5 V on it.",
+        "• +3.3V (orange) is a separate strip fed by the buck",
+        "  converter U6. Only the RFID reader uses it.",
         "• Blue flags with the same name are joined by one",
         "  wire, e.g. ROW1: U1 pin 19 to KP1 pin 1.",
         "• Small numbers are pin numbers. × = unconnected.",
-        "• Put C2 and C3 right at the PIC power pins",
-        "  (11/12 and 32/31).",
         "• RB0–RB5 use the PIC's internal pull-ups.",
-        "  RA0, RA4 and RA5 have none: R13 serves the",
-        "  DHT11, U4 has its own and R5 serves SW4.",
+        "  RA0 and RA4 have none: R13 serves the DHT11",
+        "  and U4 has its own.",
         "• U3 and M2 get their own wires from J1.",
         "  All grounds are common.",
         "• J2 pin 1 (VPP) lines up with the PICkit arrow.",
-        "• Flash hex/carecarousel_c.hex. Never flash the",
-        "  _sim build: it lets the PC fake a card tap.",
+        "• Flash hex/carecarousel_basic.hex. Never flash",
+        "  the _sim build: it is for SimulIDE only.",
     ]
     ltext(nx, ny + 40, notes, 17, gap=1.45)
-    by = ny + 40 + len(notes) * 17 * 1.45 + 20
+    by = ny + 40 + len(notes) * 17 * 1.45 + 70
     text(nx, by, "Power budget (5 V, about)", 19, weight="bold")
     budget = [("M2 servo, starting / stalled", "650 mA"),
               ("M1 stepper, two coils on", "240 mA"),
@@ -606,16 +542,16 @@ def draw():
         text(nx, yy, a, 16, weight="bold" if i == len(budget) - 1 else "normal")
         text(nx + 390, yy, b, 16, "end", weight="bold" if i == len(budget) - 1 else "normal")
     ltext(nx, by + 30 + len(budget) * 25 + 6,
-          ["The 2 A adapter has room to spare. C6 at the", "servo catches its start-up spikes."],
+          ["Keep the 5 V supply at 2 A or more. The servo", "moves slowly so its current stays low."],
           15, c=GREY)
 
     # ---------------------------------------------------------- title block
     rect(2450, 2150, 860, 180, sw=2)
     text(2475, 2200, "CareCarousel (PIC16F887): breadboard schematic", 26)
-    text(2475, 2250, "ELE3614 portfolio · matches src/c/ (C version) · 5 Dec 2026 · rev C",
+    text(2475, 2250, "ELE3614 portfolio · matches src/basic/ (basic version) · 8 Dec 2026 · rev D",
          17, c=GREY)
-    text(2475, 2290, "rev C: DHT11 replaces the LM35. rev A (27 Nov 2026) was the vending "
-         "machine (git tag archive/vending-machine).", 15, c=GREY)
+    text(2475, 2290, "rev D: as built. No reset button, home switch, lid switch or USB-TTL; "
+         "3.3 V from a buck converter.", 15, c=GREY)
 
 
 def main():
