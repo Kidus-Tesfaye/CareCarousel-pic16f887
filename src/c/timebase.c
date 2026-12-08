@@ -11,7 +11,7 @@
 /* Clock. day: 0 = Monday ... 6 = Sunday */
 uint8_t sec, minute, hour, day;
 uint16_t minute_of_day;             /* 0-1439, compared with the dose time */
-bool clock_ok;                      /* the PC has set the time */
+bool clock_ok;                      /* the carer has set the time (menu 3) */
 bool fast_clock;                    /* demo: 1 s counts as 1 minute */
 uint8_t done_day = 0xFF;            /* weekday whose dose window is handled */
 uint8_t temp_c;                     /* temperature, C */

@@ -85,7 +85,7 @@ static void st_idle(void)
         return;
     redraw = false;
     if (!clock_ok) {
-        lcd_show("SET THE CLOCK", "FROM THE PC");   /* hold all doses */
+        lcd_show("SET THE CLOCK", "CARER: PIN, 3");  /* hold all doses */
         return;
     }
     if (!slot_loaded()) {

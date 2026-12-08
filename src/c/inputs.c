@@ -57,7 +57,9 @@ static char keypad_get(void)
     return KEYMAP[idx];
 }
 
-/* Keys only matter to the carer: while the PIN is asked for, or in the menu */
+/* Keys: a digit while idle starts the carer's PIN entry (no card
+   needed); then the PIN and the menu take the keys. Simulation build:
+   # while a dose is due stands in for the user's card tap. */
 void key_poll(void)
 {
     char key;
@@ -77,6 +79,15 @@ void key_poll(void)
         pin_key(key);
     else if (state == S_MENU)
         menu_key(key);
+#if SIM_CARDS
+    else if (state == S_DUE && key == '#')
+        start_dispense();
+#endif
+    else if ((can_show() || state == S_SETUP) && key >= '0' && key <= '9') {
+        enter_pin();                /* the first digit counts */
+        if (state == S_PIN)
+            pin_key(key);
+    }
 }
 
 /* ======================================================= big button

@@ -142,11 +142,16 @@ xc8-cc -mcpu=16F887 -O2 -DSIM_CARDS=1 -o carecarousel_basic_sim.hex src/basic/ba
 | Person             | How they identify       | What they can do                                            |
 |--------------------|-------------------------|-------------------------------------------------------------|
 | Elderly user       | RFID card only          | Tap in the dose window to take the dose                     |
-| Carer              | RFID card + 4-digit PIN | `1` unlock the lid · `2` refill (home the carousel) · `D` done |
+| Carer              | 4-digit PIN on the keypad (or card, then PIN) | `1` unlock the lid · `2` refill (home the carousel) · `3` set the clock · `4` set the dose time · `D` done |
 | Anyone             | Big button (RB0)        | Short press: next dose time · hold about 2.5 s: HELP alert  |
 
-During a carer session, the PC sets the dose time, the PIN
-and the cards (see [PC commands](#pc-commands)).
+The carer just types the PIN (`1234` at first) on the keypad: it is checked
+on the 4th digit, no `#` needed, and `*` clears. In the menu, `3` sets the
+clock and `4` the dose time: type `HHMM` (e.g. `0755`), accepted on the 4th
+digit. Until the clock is set the LCD says `SET THE CLOCK` / `CARER: PIN, 3`.
+In the simulation build, `#` while a dose is due stands in for the user's
+card. The PIN and the cards can still be changed from the PC during a carer
+session (see [PC commands](#pc-commands)).
 
 ## Features
 
@@ -209,7 +214,6 @@ Each command is one line ending in Enter (CR).
 
 | Command        | When            | Meaning                                    |
 |----------------|-----------------|--------------------------------------------|
-| `T,hhmmss,d`   | always          | Set the clock; `d` = 1 (Mon) to 7 (Sun)    |
 | `S`            | always          | Status line                                |
 | `F`            | always          | Fast demo clock on/off (1 s = 1 min)       |
 | `D,hhmm`       | carer session   | Dose time                                  |

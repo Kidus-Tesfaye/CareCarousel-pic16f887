@@ -1,8 +1,8 @@
 /*
  * commands.c - commands from the PC (9600 baud, 8N1, one per line)
  *
- *   always:          T,hhmmss,d  set the clock, d = 1 (Monday) to 7 (Sunday)
- *                    S           status line
+ *   always:          S           status line
+ *   (the clock and the dose time are set on the keypad: carer menu 3 and 4)
  *                    F           fast demo clock on/off (1 s = 1 minute)
  *   carer session:   D,hhmm      dose time
  *                    P,nnnn      new PIN
@@ -12,7 +12,7 @@
  *                    Y,k         press keypad key k
  *
  * Every command answers with a log line: OK, ERR (badly formed) or
- * DENIED (needs a carer session), or its own line (TIME, STATUS, FAST).
+ * DENIED (needs a carer session), or its own line (STATUS, FAST).
  */
 #include "carecarousel.h"
 
@@ -27,28 +27,6 @@ static void reply(const char *s)
 {
     log_text(s);
     log_end();
-}
-
-/* T,hhmmss,d */
-static void cmd_time(const uint8_t *line, uint8_t len)
-{
-    if (len != 10) { reply("ERR"); return; }
-    uint8_t h = get2(line, 2);
-    uint8_t m = get2(line, 4);
-    uint8_t s = get2(line, 6);
-    uint8_t d = (uint8_t)(line[9] - '1');   /* 0-6 */
-    if (h >= 24 || m >= 60 || s >= 60 || d >= 7) {
-        reply("ERR");
-        return;
-    }
-    day = d;
-    sec = s;
-    minute = m;
-    hour = h;
-    minute_of_day = (uint16_t)(h * 60u + m);
-    clock_ok = true;
-    redraw = true;
-    log_event("TIME");
 }
 
 /* S: STATUS,MON,0741,<slot>,<dose>,<temp>C,<lid>
@@ -122,7 +100,6 @@ static void cmd_learn(const uint8_t *line)
 void do_command(uint8_t *line, uint8_t len)
 {
     switch (line[0]) {
-    case 'T': cmd_time(line, len); return;
     case 'S': cmd_status(); return;
     case 'F':
         fast_clock = !fast_clock;
